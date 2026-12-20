@@ -1,0 +1,10 @@
+App(
+    appid="tstore",
+    name="T-Store",
+    apptype=FlipperAppType.SYSTEM,
+    entry_point="tstore_app",
+    requires=["gui", "storage"],
+    stack_size=24 * 1024,
+    order=5,
+    icon="A_Plugins_14",
+)

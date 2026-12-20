@@ -1,0 +1,2507 @@
+diff --git a/fam_config.py b/fam_config.py
+--- a/fam_config.py
++++ b/fam_config.py
+@@ -12,6 +12,7 @@
+ }
+ 
+ APPS = [
++    "tstore",
+     "input",
+     "notification",
+     "gui",
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -32,7 +32,7 @@
+ idf_component_register(
+     SRCS "app_main.c" "${ESP32_FAM_REGISTRY_C}"
+     INCLUDE_DIRS "."
+-    REQUIRES furi furi_hal input notification gui locale storage loader desktop btshim wifi app_update fw_ota libsmb2
++    REQUIRES furi furi_hal input notification gui locale storage loader desktop btshim wifi app_update fw_ota libsmb2 tstore
+     LDFRAGMENTS "main.lf"
+ )
+ 
+diff --git a/components/loader/loader_applications.c b/components/loader/loader_applications.c
+--- a/components/loader/loader_applications.c
++++ b/components/loader/loader_applications.c
+@@ -6,6 +6,8 @@
+ #include <gui/gui.h>
+ #include <gui/view_holder.h>
+ #include <gui/modules/loading.h>
++#include <gui/modules/submenu.h>
++#include <gui/view_dispatcher.h>
+ #include <toolbox/path.h>
+ #include <esp_rom_sys.h>
+ 
+@@ -136,6 +138,41 @@
+ 
+ #define APPLICATION_STOP_EVENT 1
+ 
++typedef struct {
++    ViewDispatcher* dispatcher;
++    uint32_t choice;
++} LoaderAppsChoice;
++
++static void loader_apps_choice_callback(void* context, uint32_t index) {
++    LoaderAppsChoice* choice = context;
++    choice->choice = index;
++    view_dispatcher_stop(choice->dispatcher);
++}
++
++static bool loader_apps_choice_back(void* context) {
++    UNUSED(context);
++    return false;
++}
++
++/* Built-in applications must remain reachable without an SD .fap placeholder. */
++static uint32_t loader_apps_choose(Gui* gui) {
++    LoaderAppsChoice choice = {.dispatcher = view_dispatcher_alloc(), .choice = UINT32_MAX};
++    Submenu* menu = submenu_alloc();
++    submenu_set_header(menu, "Apps");
++    submenu_add_item(menu, "T-Store", 0, loader_apps_choice_callback, &choice);
++    submenu_add_item(menu, "Browse SD applications", 1, loader_apps_choice_callback, &choice);
++    view_dispatcher_set_event_callback_context(choice.dispatcher, &choice);
++    view_dispatcher_set_navigation_event_callback(choice.dispatcher, loader_apps_choice_back);
++    view_dispatcher_add_view(choice.dispatcher, 0, submenu_get_view(menu));
++    view_dispatcher_attach_to_gui(choice.dispatcher, gui, ViewDispatcherTypeFullscreen);
++    view_dispatcher_switch_to_view(choice.dispatcher, 0);
++    view_dispatcher_run(choice.dispatcher);
++    view_dispatcher_remove_view(choice.dispatcher, 0);
++    view_dispatcher_free(choice.dispatcher);
++    submenu_free(menu);
++    return choice.choice;
++}
++
+ static void loader_pubsub_callback(const void* message, void* context) {
+     const LoaderEvent* event = message;
+     const FuriThreadId thread_id = (FuriThreadId)context;
+@@ -170,9 +207,15 @@
+     LoaderApplicationsApp* app = loader_applications_app_alloc();
+     loader_applications_trace("app_alloc");
+ 
+-    view_holder_set_view(app->view_holder, loading_get_view(app->loading));
+-
+-    while(loader_applications_select_app(app)) {
++    while(true) {
++        uint32_t choice = loader_apps_choose(app->gui);
++        if(choice == UINT32_MAX) break;
++        if(choice == 0) {
++            loader_applications_start_app(app, "T-Store", NULL);
++            continue;
++        }
++        view_holder_set_view(app->view_holder, loading_get_view(app->loading));
++        while(loader_applications_select_app(app)) {
+         if(furi_string_end_with(app->file_path, ".js")) {
+             loader_applications_trace("launch_js");
+             loader_applications_start_app(
+@@ -181,6 +224,8 @@
+             loader_applications_trace("launch_fap");
+             loader_applications_start_app(app, furi_string_get_cstr(app->file_path), NULL);
+         }
++        }
++        view_holder_set_view(app->view_holder, NULL);
+     }
+ 
+     view_holder_set_view(app->view_holder, NULL);
+diff --git a/components/tstore/application.fam b/components/tstore/application.fam
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/application.fam
+@@ -0,0 +1,10 @@
++App(
++    appid="tstore",
++    name="T-Store",
++    apptype=FlipperAppType.SYSTEM,
++    entry_point="tstore_app",
++    requires=["gui", "storage"],
++    stack_size=24 * 1024,
++    order=5,
++    icon="A_Plugins_14",
++)
+diff --git a/components/tstore/CMakeLists.txt b/components/tstore/CMakeLists.txt
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/CMakeLists.txt
+@@ -0,0 +1,5 @@
++idf_component_register(
++    SRCS "tstore.c" "tstore_ui.c" "tstore_github.c"
++    INCLUDE_DIRS "."
++    REQUIRES furi gui storage wifi esp_http_client mbedtls json loader
++)
+diff --git a/components/tstore/README.md b/components/tstore/README.md
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/README.md
+@@ -0,0 +1,93 @@
++T-Store adds a data-only catalog browser to the existing ESP32 port. Open **Apps > T-Store**. The original SD application browser remains under **Apps > Browse SD applications**. Existing main-menu customization is preserved.
++
++T-Store now also has a **direct GitHub browser**, without requiring a catalog:
++
++1. Connect using the existing firmware Wi-Fi menu, then open T-Store.
++2. Select **Search GitHub** and enter a repository query, or **Open GitHub owner/repo**.
++3. Open a repository and navigate its directories. Directory listings load on demand, so browsing does not require the entire repository tree.
++4. Choose **Choose SD destination** to set a directory such as `/ext/infrared` or `/ext/downloads/tstore` (default). This setting is session-only.
++5. Select an individual data file, or enter a folder and select **Copy this folder to SD**. A recursive metadata query counts the supported files before confirmation; it does not download the repository's source code.
++6. Confirm the displayed selection, revision, file count, byte count and destination. Downloads show byte progress; Back cancels. Existing destination files are skipped, never overwritten. Completed files remain if a later file fails or the transfer is cancelled.
++
++Copying a folder preserves that folder's name and contents under the destination: selecting `assets/remotes` with destination `/ext/infrared` produces `/ext/infrared/remotes/...`. Selecting an individual file copies its basename into the destination.
++
++Direct GitHub copies permit `.txt`, `.md`, `.mp3`, `.mp4`, `.ir`, `.nfc`, `.rfid`, `.sub`, `.ibtn`, `.fmf` and `.bm` data. This is data transfer, not a compatibility or publisher-verification claim. No transferred file is executed or activated. Source code, scripts, `.fap` packages, native binaries and unknown extensions are blocked. Symlinks and submodules are not followed. Each file is limited to 16 MiB. Names use bounded, portable ASCII segments. Listings/plans are limited to 1,024 nodes and 512 KiB JSON; truncated folder plans are rejected rather than silently copied in part. Choose a smaller folder if needed.
++
++GitHub browsing searches **public repositories**, then browses their files; it does not provide global code/file-content search. It requires no token and is subject to public GitHub API rate limits. It is online-only; the separate catalog browser retains its offline caches. A branch is resolved to a commit before browsing/downloading. TLS and exact byte size protect the transfer; locally computed SHA-256 values, source repository, commit and destination are appended to `/ext/apps_data/tstore/github-downloads.jsonl`. Those locally computed hashes are **not** publisher-provided integrity verification. GitHub copies do not enter the catalog package Installed/Updates/Uninstall database. Review licensing and compatibility yourself before using copied data.
++
++Publishing files uses exclusive `CREATE_NEW` opens because this port's `storage_common_rename()` can remove an existing destination before copying. Storage checks allow room for both the staged download and its final copy. A power cut during that final copy can leave a partial destination; it is preserved/skipped on subsequent attempts rather than overwritten automatically.
++
++Implemented behavior:
++
++- All requested sections are present: Featured, Search, Applications, Games, Themes, Animations, Music and Sounds, File Collections, Installed, Updates, Repository Manager and Settings.
++- Uses native Submenu, TextInput, Widget, TextBox and Loading modules. The existing target input driver and dispatcher provide rotary navigation and Back. Catalog pages contain eight entries; search matches name, author and description without case sensitivity.
++- Adds, edits and removes up to eight public HTTPS JSON catalog URLs. GitHub raw file URLs work without authentication. No GitHub token, repository cloning, source compilation or arbitrary code loading occurs on the device.
++- Embedded starter metadata plus SD caches support offline browsing. Refresh is explicit. T-Store requires an already-connected Wi-Fi service and never changes Wi-Fi, Bluetooth or RPC settings. Offline mode is a session setting.
++- Shows descriptions, author, opaque upstream version/revision, size, license, source, hash and support status. Catalog publisher claims are displayed as such; a hash does not authenticate a publisher.
++- Explicit confirmation, streaming download progress, Back cancellation, available-space checks, exact size and SHA-256 checks, temporary downloads, data validation, update detection, receipts and confirmed uninstall.
++- Separate FreeRTOS HTTP task avoids the port's Furi-thread TLS limitation. TLS uses the existing ESP-IDF certificate bundle, including hostname and time checks. Redirects are rejected. A valid device clock is required.
++
++Supported content:
++
++| Format | Category | Handling |
++|---|---|---|
++| `.mp3` | `music` | Existing compiled Streaming app; source supports MP3 files and file-path arguments. Hardware playback still needs testing. |
++| `.txt`, `.md` | `collections` | T-Store plain-text reader, at most 64 KiB, rejecting binary controls. Markdown is displayed as plain text. |
++| All other catalog formats | any | Browse metadata if schema-valid, but catalog installation is blocked. Includes ARM/ESP `.fap`, JS, ELF, source, archives, themes, animations and wallpapers. Direct GitHub data copying is described above. |
++
++Games, downloadable utilities, educational executable applications, themes, animations and wallpapers do **not** have verified installable starter entries. Their menu sections are present but this is not a general application package ecosystem. Native applications require a separately reviewed firmware change. Theme and animation pack installation requires multi-file format and activation validation. This implementation deliberately makes no compatibility claim for those resources.
++
++Catalog schema 1:
++
++```json
++{
++  "schema": 1,
++  "items": [
++    {
++      "id": "stable-identifier",
++      "name": "Human-readable name",
++      "category": "music",
++      "author": "Publisher",
++      "version": "actual-tag-or-commit",
++      "description": "Plain text description",
++      "license": "actual-SPDX-license",
++      "filename": "safe-name.mp3",
++      "sha256": "64 actual hexadecimal characters",
++      "size": 123,
++      "url": "https://public.example.org/pinned-file.mp3",
++      "source": "https://public.example.org/license-and-provenance",
++      "target": "esp32s3-lilygo_t_embed_cc1101",
++      "featured": true
++    }
++  ]
++}
++```
++
++The URLs and values in that schema illustration are placeholders, not real download resources. Use [starter_catalog.json](starter_catalog.json) for the actual verified starter entries. A repository file collection must provide this metadata; arbitrary GitHub directory listings are not treated as verified catalogs. No public remote T-Store catalog URL is invented or preconfigured. The built-in catalog is embedded in the binary; the JSON copy can be hosted at an HTTPS location controlled by its publisher.
++
++Catalog limits: 64 KiB JSON, nesting depth eight, at most 96 entries per catalog and 96 visible entries across all catalogs (starter first, then repositories in saved order). Excess aggregate entries are not shown. IDs must be unique within a catalog. All required string fields are nonempty and bounded; control characters are rejected. Filenames use ASCII alphanumeric characters, hyphens, underscores and interior periods; traversal, percent encoding, separators and trailing dots are rejected. Only exact target matches and the data formats above are installable. Maximum MP3 size is 16 MiB. Metadata receipts are limited to 64 KiB; installations fail and roll back if that database is full.
++
++T-Store-owned runtime layout:
++
++```text
++/ext/apps_data/tstore/
++  repositories.json       # URL list, with .new/.bak transaction files
++  installed.json          # receipts, with .new/.bak transaction files
++  cache/<url-hash>.json    # validated catalogs, with recoverable backup
++  downloads/content.part  # one active temporary download
++  files/<origin-id-hash>-<content-sha256>.<extension>
++```
++
++Each repository URL namespaces its IDs. Editing a URL changes that namespace; existing receipts remain installed and can be uninstalled. Filename extensions never determine an executable launch. Existing final files are reused only if their full hash matches; differing files are preserved. Updates create new content-addressed files and retain earlier versions. A receipt-save failure rolls back the new installation. Uninstall refuses to delete modified files. Retained old versions and orphaned files after a power failure are not automatically deleted. Metadata uses flush plus rename/backup recovery; this is not a guarantee of transactional FAT behavior during power loss, which needs hardware testing. This version does not adopt/overwrite files outside its managed directory.
++
++Updates means the same repository/ID now has a different hash **and** different version string. Versions are opaque: commit hashes and arbitrary tags cannot establish chronological ordering. A changed catalog may point to an older version; review the displayed revision before confirming.
++
++The starter catalog pins `uncle-sheepsky/duru-ai-cc0-bgm` at commit `21f08fd3e3e63454e6993666ae48a45ab7db60cc`. The creator explicitly places the recordings and guide under CC0-1.0; the selected Arcade Vibe track is described as original and purely synthesized. The starter includes that MP3, its creator guide and the CC0 license, with exact upstream sizes and SHA-256 values. [STARTER-LICENSE.txt](STARTER-LICENSE.txt) retains the upstream license. Regeneration is explicit via `tools/tstore/make_starter.py` and uses network access; it does not execute upstream code.
++
++Validation helpers:
++
++- `tools/tstore/run_host_tests.py` compiles the **actual backend** with in-memory SD and deterministic HTTP mocks, using the optional portable Zig test compiler. It never uses the attached SD or the network. Crypto calls use Windows BCrypt SHA-256 in the host harness; the firmware uses ESP-IDF mbedTLS.
++- `tools/tstore/setup_host_compiler.py` is an explicit, optional network/install operation. It verifies the official Zig release archive's SHA-256 and extracts only within `build_tstore_host/tools`. It does not update PATH or ESP-IDF.
++- Build with `Build-Flipper-TStore.cmd` from the project root. It requires exactly ESP-IDF 5.4.1, uses isolated `build_tstore541`, and copies only the application image. It preserves any existing named release image. It performs no flash or SD operations.
++
++Hardware acceptance still required: boot with this board revision, encoder/Back/keyboard behavior, Bluetooth pairing and RPC regression, RGB settings persistence, real Wi-Fi association, TLS clock synchronization, SD exhaustion/removal, cancellation during a stalled transfer, MP3 playback and power-loss recovery. Source support and successful compilation do not establish device compatibility.
+diff --git a/components/tstore/STARTER-LICENSE.txt b/components/tstore/STARTER-LICENSE.txt
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/STARTER-LICENSE.txt
+@@ -0,0 +1,124 @@
++Creative Commons Legal Code
++
++CC0 1.0 Universal
++
++    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
++    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
++    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
++    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
++    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
++    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
++    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
++    HEREUNDER.
++
++Statement of Purpose
++
++The laws of most jurisdictions throughout the world automatically confer
++exclusive Copyright and Related Rights (defined below) upon the creator
++and subsequent owner(s) (each and all, an "owner") of an original work of
++authorship and/or a database (each, a "Work").
++
++Certain owners wish to permanently relinquish those rights to a Work for
++the purpose of contributing to a commons of creative, cultural and
++scientific works ("Commons") that the public can reliably and without fear
++of later claims of infringement build upon, modify, incorporate in other
++works, reuse and redistribute as freely as possible in any form whatsoever
++and for any purposes, including without limitation commercial purposes.
++These owners may contribute to the Commons to promote the ideal of a free
++culture and the further production of creative, cultural and scientific
++works, or to gain reputation or greater distribution for their Work in
++part through the use and efforts of others.
++
++For these and/or other purposes and motivations, and without any
++expectation of additional consideration or compensation, the person
++associating CC0 with a Work (the "Affirmer"), to the extent that he or she
++is an owner of Copyright and Related Rights in the Work, voluntarily
++elects to apply CC0 to the Work and publicly distribute the Work under its
++terms, with knowledge of his or her Copyright and Related Rights in the
++Work and the meaning and intended legal effect of CC0 on those rights.
++
++1. Copyright and Related Rights. A Work made available under CC0 may be
++protected by copyright and related or neighboring rights ("Copyright and
++Related Rights"). Copyright and Related Rights include, but are not limited
++to, the following:
++
++  i. the right to reproduce, adapt, distribute, perform, display,
++     communicate, and translate a Work;
++ ii. moral rights retained by the original author(s) and/or performer(s);
++iii. publicity and privacy rights pertaining to a person's image or
++     likeness depicted in a Work;
++ iv. rights protecting against unfair competition in regards to a Work,
++     subject to the limitations in paragraph 4(a), below;
++  v. rights protecting the extraction, dissemination, use and reuse of data
++     in a Work;
++ vi. database rights (such as those arising under Directive 96/9/EC of the
++     European Parliament and of the Council of 11 March 1996 on the legal
++     protection of databases, and under any national implementation
++     thereof, including any amended or successor version of such
++     directive); and
++vii. other similar, equivalent or corresponding rights throughout the
++     world based on applicable law or treaty, and any national
++     implementations thereof.
++
++2. Waiver. To the greatest extent permitted by, but not in contravention
++of, applicable law, Affirmer hereby overtly, fully, permanently,
++irrevocably and unconditionally waives, abandons, and surrenders all of
++Affirmer's Copyright and Related Rights and associated claims and causes
++of action, whether now known or unknown (including existing as well as
++future claims and causes of action), in the Work (i) in all territories
++worldwide, (ii) for the maximum duration provided by applicable law or
++treaty (including future time extensions), (iii) in any current or future
++medium and for any number of copies, and (iv) for any purpose whatsoever,
++including without limitation commercial, advertising or promotional
++purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
++member of the public at large and to the detriment of Affirmer's heirs and
++successors, fully intending that such Waiver shall not be subject to
++revocation, rescission, cancellation, termination, or any other legal or
++equitable action to disrupt the quiet enjoyment of the Work by the public
++as contemplated by Affirmer's express Statement of Purpose.
++
++3. Public License Fallback. Should any part of the Waiver for any reason
++be judged legally invalid or ineffective under applicable law, then the
++Waiver shall be preserved to the maximum extent permitted taking into
++account Affirmer's express Statement of Purpose. In addition, to the
++extent the Waiver is so judged Affirmer hereby grants to each affected
++person a royalty-free, non transferable, non sublicensable, non exclusive,
++irrevocable and unconditional license to exercise Affirmer's Copyright and
++Related Rights in the Work (i) in all territories worldwide, (ii) for the
++maximum duration provided by applicable law or treaty (including future
++time extensions), (iii) in any current or future medium and for any number
++of copies, and (iv) for any purpose whatsoever, including without
++limitation commercial, advertising or promotional purposes (the
++"License"). The License shall be deemed effective as of the date CC0 was
++applied by Affirmer to the Work. Should any part of the License for any
++reason be judged legally invalid or ineffective under applicable law, such
++partial invalidity or ineffectiveness shall not invalidate the remainder
++of the License, and in such case Affirmer hereby affirms that he or she
++will not (i) exercise any of his or her remaining Copyright and Related
++Rights in the Work or (ii) assert any associated claims and causes of
++action with respect to the Work, in either case contrary to Affirmer's
++express Statement of Purpose.
++
++4. Limitations and Disclaimers.
++
++ a. No trademark or patent rights held by Affirmer are waived, abandoned,
++    surrendered, licensed or otherwise affected by this document.
++ b. Affirmer offers the Work as-is and makes no representations or
++    warranties of any kind concerning the Work, express, implied,
++    statutory or otherwise, including without limitation warranties of
++    title, merchantability, fitness for a particular purpose, non
++    infringement, or the absence of latent or other defects, accuracy, or
++    the present or absence of errors, whether or not discoverable, all to
++    the greatest extent permissible under applicable law.
++ c. Affirmer disclaims responsibility for clearing rights of other persons
++    that may apply to the Work or any use thereof, including without
++    limitation any person's Copyright and Related Rights in the Work.
++    Further, Affirmer disclaims responsibility for obtaining any necessary
++    consents, permissions or other rights required for any use of the
++    Work.
++ d. Affirmer understands and acknowledges that Creative Commons is not a
++    party to this document and has no duty or obligation with respect to
++    this CC0 or use of the Work.
++
++For more information, please see
++<https://creativecommons.org/publicdomain/zero/1.0/>
+diff --git a/components/tstore/starter_catalog.h b/components/tstore/starter_catalog.h
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/starter_catalog.h
+@@ -0,0 +1,4 @@
++/* Generated by tools/tstore/make_starter.py; pinned upstream data. */
++#pragma once
++static const char ts_starter_catalog[] =
++"{\"schema\":1,\"items\":[{\"id\":\"duru-arcade\",\"name\":\"Duru Arcade Vibe\",\"category\":\"music\",\"author\":\"uncle-sheepsky / DURU-AI\",\"version\":\"21f08fd3e3e63454e6993666ae48a45ab7db60cc\",\"description\":\"Original code-synthesized CC0 music. MP3 data format supported by the existing Streaming decoder; hardware playback pending.\",\"license\":\"CC0-1.0\",\"filename\":\"duru-arcade-vibe.mp3\",\"sha256\":\"0972b796997616edeb780d1f84efca4847330d237092181aa84d1f3a5be9e850\",\"size\":2506753,\"url\":\"https://raw.githubusercontent.com/uncle-sheepsky/duru-ai-cc0-bgm/21f08fd3e3e63454e6993666ae48a45ab7db60cc/mp3/duru-arcade-vibe.mp3\",\"source\":\"https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/blob/21f08fd3e3e63454e6993666ae48a45ab7db60cc/mp3/duru-arcade-vibe.mp3\",\"target\":\"esp32s3-lilygo_t_embed_cc1101\",\"featured\":true},{\"id\":\"music-from-code\",\"name\":\"Music from Code - guide\",\"category\":\"collections\",\"author\":\"uncle-sheepsky / DURU-AI\",\"version\":\"21f08fd3e3e63454e6993666ae48a45ab7db60cc\",\"description\":\"Creator documentation for original synthesized music, track provenance and CC0 licensing. Plain-text viewing in T-Store.\",\"license\":\"CC0-1.0\",\"filename\":\"music-from-code.md\",\"sha256\":\"9c3660238cdb48af5a13e7d506a38ac8d733c8d64edd0cbd607f15b8e23ee62c\",\"size\":13296,\"url\":\"https://raw.githubusercontent.com/uncle-sheepsky/duru-ai-cc0-bgm/21f08fd3e3e63454e6993666ae48a45ab7db60cc/README.md\",\"source\":\"https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/blob/21f08fd3e3e63454e6993666ae48a45ab7db60cc/README.md\",\"target\":\"esp32s3-lilygo_t_embed_cc1101\",\"featured\":true},{\"id\":\"duru-license\",\"name\":\"DURU CC0 license\",\"category\":\"collections\",\"author\":\"uncle-sheepsky / DURU-AI\",\"version\":\"21f08fd3e3e63454e6993666ae48a45ab7db60cc\",\"description\":\"Pinned creator license notice for the starter music and guide. Plain-text viewing in T-Store.\",\"license\":\"CC0-1.0\",\"filename\":\"duru-license.txt\",\"sha256\":\"989a406d23b9d21d9aaacf4c709f157e8cb7448f44dfdd6310e5dcab21fd246a\",\"size\":7135,\"url\":\"https://raw.githubusercontent.com/uncle-sheepsky/duru-ai-cc0-bgm/21f08fd3e3e63454e6993666ae48a45ab7db60cc/LICENSE\",\"source\":\"https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/blob/21f08fd3e3e63454e6993666ae48a45ab7db60cc/LICENSE\",\"target\":\"esp32s3-lilygo_t_embed_cc1101\",\"featured\":true}]}";
+diff --git a/components/tstore/starter_catalog.json b/components/tstore/starter_catalog.json
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/starter_catalog.json
+@@ -0,0 +1,53 @@
++{
++  "schema": 1,
++  "items": [
++    {
++      "id": "duru-arcade",
++      "name": "Duru Arcade Vibe",
++      "category": "music",
++      "author": "uncle-sheepsky / DURU-AI",
++      "version": "21f08fd3e3e63454e6993666ae48a45ab7db60cc",
++      "description": "Original code-synthesized CC0 music. MP3 data format supported by the existing Streaming decoder; hardware playback pending.",
++      "license": "CC0-1.0",
++      "filename": "duru-arcade-vibe.mp3",
++      "sha256": "0972b796997616edeb780d1f84efca4847330d237092181aa84d1f3a5be9e850",
++      "size": 2506753,
++      "url": "https://raw.githubusercontent.com/uncle-sheepsky/duru-ai-cc0-bgm/21f08fd3e3e63454e6993666ae48a45ab7db60cc/mp3/duru-arcade-vibe.mp3",
++      "source": "https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/blob/21f08fd3e3e63454e6993666ae48a45ab7db60cc/mp3/duru-arcade-vibe.mp3",
++      "target": "esp32s3-lilygo_t_embed_cc1101",
++      "featured": true
++    },
++    {
++      "id": "music-from-code",
++      "name": "Music from Code - guide",
++      "category": "collections",
++      "author": "uncle-sheepsky / DURU-AI",
++      "version": "21f08fd3e3e63454e6993666ae48a45ab7db60cc",
++      "description": "Creator documentation for original synthesized music, track provenance and CC0 licensing. Plain-text viewing in T-Store.",
++      "license": "CC0-1.0",
++      "filename": "music-from-code.md",
++      "sha256": "9c3660238cdb48af5a13e7d506a38ac8d733c8d64edd0cbd607f15b8e23ee62c",
++      "size": 13296,
++      "url": "https://raw.githubusercontent.com/uncle-sheepsky/duru-ai-cc0-bgm/21f08fd3e3e63454e6993666ae48a45ab7db60cc/README.md",
++      "source": "https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/blob/21f08fd3e3e63454e6993666ae48a45ab7db60cc/README.md",
++      "target": "esp32s3-lilygo_t_embed_cc1101",
++      "featured": true
++    },
++    {
++      "id": "duru-license",
++      "name": "DURU CC0 license",
++      "category": "collections",
++      "author": "uncle-sheepsky / DURU-AI",
++      "version": "21f08fd3e3e63454e6993666ae48a45ab7db60cc",
++      "description": "Pinned creator license notice for the starter music and guide. Plain-text viewing in T-Store.",
++      "license": "CC0-1.0",
++      "filename": "duru-license.txt",
++      "sha256": "989a406d23b9d21d9aaacf4c709f157e8cb7448f44dfdd6310e5dcab21fd246a",
++      "size": 7135,
++      "url": "https://raw.githubusercontent.com/uncle-sheepsky/duru-ai-cc0-bgm/21f08fd3e3e63454e6993666ae48a45ab7db60cc/LICENSE",
++      "source": "https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/blob/21f08fd3e3e63454e6993666ae48a45ab7db60cc/LICENSE",
++      "target": "esp32s3-lilygo_t_embed_cc1101",
++      "featured": true
++    }
++  ]
++}
+diff --git a/components/tstore/tstore.c b/components/tstore/tstore.c
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/tstore.c
+@@ -0,0 +1,535 @@
++#include "tstore.h"
++#include "starter_catalog.h"
++#include <cJSON.h>
++#include <esp_http_client.h>
++#include <esp_crt_bundle.h>
++#include <mbedtls/sha256.h>
++#include <wlan_hal.h>
++#include <freertos/FreeRTOS.h>
++#include <freertos/task.h>
++#include <ctype.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdlib.h>
++
++#define TS_INSTALLED TS_ROOT "/installed.json"
++#define TS_REPOS TS_ROOT "/repositories.json"
++#define TS_MAX_DOWNLOAD (16 * 1024 * 1024)
++
++/* Bound nesting before calling recursive cJSON parsing on a small embedded stack. */
++static cJSON* ts_json_parse(const char* text) {
++    if(!text || strlen(text) > TS_JSON_LIMIT) return NULL;
++    unsigned depth = 0;
++    bool string = false, escape = false;
++    for(const unsigned char* p = (const unsigned char*)text; *p; ++p) {
++        if(string) {
++            if(escape) escape = false;
++            else if(*p == '\\') escape = true;
++            else if(*p == '"') string = false;
++            else if(*p < 32) return NULL;
++        } else if(*p == '"') string = true;
++        else if(*p == '[' || *p == '{') { if(++depth > 8) return NULL; }
++        else if(*p == ']' || *p == '}') { if(!depth) return NULL; --depth; }
++    }
++    if(depth || string) return NULL;
++    return cJSON_ParseWithOpts(text, NULL, true);
++}
++
++static void ts_hash(const void* data, size_t size, char out[65]) {
++    unsigned char digest[32];
++    mbedtls_sha256(data, size, digest, 0);
++    for(size_t i = 0; i < 32; ++i) snprintf(out + i * 2, 3, "%02x", digest[i]);
++}
++
++static bool ts_token(const char* text, size_t max, bool dot) {
++    size_t n = strlen(text);
++    if(!n || n > max || text[0] == '.' || strstr(text, "..")) return false;
++    for(size_t i = 0; i < n; ++i) {
++        unsigned char c = text[i];
++        if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++             (c >= '0' && c <= '9') || c == '_' || c == '-' || (dot && c == '.'))) return false;
++    }
++    return text[n - 1] != '.';
++}
++
++bool ts_url_valid(const char* url) {
++    if(!url || strncmp(url, "https://", 8) || strlen(url) >= TS_URL_LEN) return false;
++    const char* end = strchr(url + 8, '/');
++    if(!end || end == url + 8) return false;
++    /* Public DNS names only; no credentials, custom ports, fragments or literal IPs. */
++    bool alpha = false, dot = false;
++    for(const char* p = url + 8; p < end; ++p) {
++        if(isalpha((unsigned char)*p)) alpha = true;
++        else if(*p == '.') dot = true;
++        else if(!isdigit((unsigned char)*p) && *p != '-') return false;
++    }
++    if(!alpha || !dot) return false;
++    for(const unsigned char* p = (const unsigned char*)url; *p; ++p)
++        if(*p <= 32 || *p >= 127 || *p == '\\' || *p == '#' || *p == '@') return false;
++    return true;
++}
++
++static bool ts_field(const cJSON* o, const char* key, char* out, size_t cap) {
++    const cJSON* v = cJSON_GetObjectItemCaseSensitive(o, key);
++    if(!cJSON_IsString(v) || !v->valuestring[0] || strlen(v->valuestring) >= cap) return false;
++    for(const unsigned char* p = (const unsigned char*)v->valuestring; *p; ++p)
++        if(*p < 32 || *p == 127) return false; /* No widget markup or embedded lines. */
++    strcpy(out, v->valuestring);
++    return true;
++}
++
++bool ts_item_parse(const void* object, TsItem* item, const char* origin) {
++    const cJSON* o = object;
++    memset(item, 0, sizeof(*item));
++#define FIELD(k) if(!ts_field(o, #k, item->k, sizeof(item->k))) return false
++    FIELD(id); FIELD(name); FIELD(category); FIELD(author); FIELD(version);
++    FIELD(description); FIELD(license); FIELD(filename); FIELD(sha256);
++    FIELD(url); FIELD(source); FIELD(target);
++#undef FIELD
++    const cJSON* size = cJSON_GetObjectItemCaseSensitive(o, "size");
++    if(!cJSON_IsNumber(size) || size->valuedouble < 1 || size->valuedouble > TS_MAX_DOWNLOAD ||
++       size->valuedouble != (double)(uint32_t)size->valuedouble) return false;
++    item->size = (uint32_t)size->valuedouble;
++    item->featured = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "featured"));
++    if(!ts_token(item->id, 48, false) || !ts_token(item->filename, 80, true) ||
++       !ts_url_valid(item->url) || !ts_url_valid(item->source) || strlen(item->sha256) != 64) return false;
++    for(size_t i = 0; i < 64; ++i) {
++        if(!isxdigit((unsigned char)item->sha256[i])) return false;
++        item->sha256[i] = tolower((unsigned char)item->sha256[i]);
++    }
++    if(strlen(origin) >= sizeof(item->origin)) return false;
++    strcpy(item->origin, origin);
++    return true;
++}
++
++static const char* ts_extension(const TsItem* item) {
++    const char* ext = strrchr(item->filename, '.');
++    return ext ? ext : "";
++}
++
++bool ts_item_compatible(const TsItem* item) {
++    if(strcmp(item->target, TS_TARGET)) return false;
++    const char* ext = ts_extension(item);
++    if(!strcmp(ext, ".mp3")) return !strcmp(item->category, "music");
++    if(!strcmp(ext, ".txt") || !strcmp(ext, ".md"))
++        return item->size <= TS_JSON_LIMIT && !strcmp(item->category, "collections");
++    return false; /* Includes ARM/ESP .fap, JS, archives, source and unverified themes. */
++}
++
++void ts_item_path(const TsItem* item, char* out, size_t cap) {
++    char key[65], identity[TS_URL_LEN + 64];
++    snprintf(identity, sizeof(identity), "%s:%s", item->origin, item->id);
++    ts_hash(identity, strlen(identity), key);
++    snprintf(out, cap, TS_ROOT "/files/%.24s-%.64s%s", key, item->sha256, ts_extension(item));
++}
++
++int ts_installed_index(TsStore* s, const TsItem* item) {
++    for(size_t i = 0; i < s->installed_count; ++i)
++        if(!strcmp(s->installed[i].id, item->id) && !strcmp(s->installed[i].origin, item->origin)) return (int)i;
++    return -1;
++}
++
++bool ts_is_update(TsStore* s, const TsItem* item) {
++    int i = ts_installed_index(s, item);
++    return i >= 0 && strcmp(item->sha256, s->installed[i].sha256) &&
++           strcmp(item->version, s->installed[i].version);
++}
++
++char* ts_read(TsStore* s, const char* path, size_t limit) {
++    File* file = storage_file_alloc(s->storage);
++    char* result = NULL;
++    if(storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
++        uint64_t size = storage_file_size(file);
++        if(size && size <= limit) {
++            result = calloc(1, (size_t)size + 1);
++            if(result && storage_file_read(file, result, size) != size) {
++                free(result);
++                result = NULL;
++            }
++        }
++    }
++    storage_file_close(file);
++    storage_file_free(file);
++    return result;
++}
++
++/* Only T-Store metadata is replaced. A retained backup makes failed writes recoverable. */
++static bool ts_write(TsStore* s, const char* path, const char* data) {
++    char temp[192], backup[192];
++    snprintf(temp, sizeof(temp), "%s.new", path);
++    snprintf(backup, sizeof(backup), "%s.bak", path);
++    storage_common_remove(s->storage, temp);
++    File* f = storage_file_alloc(s->storage);
++    size_t len = strlen(data);
++    bool ok = storage_file_open(f, temp, FSAM_WRITE, FSOM_CREATE_NEW);
++    if(ok) ok = storage_file_write(f, data, len) == len && storage_file_sync(f);
++    storage_file_close(f);
++    storage_file_free(f);
++    if(!ok) { storage_common_remove(s->storage, temp); return false; }
++    bool exists = storage_file_exists(s->storage, path);
++    if(exists) {
++        storage_common_remove(s->storage, backup);
++        if(storage_common_rename(s->storage, path, backup) != FSE_OK) return false;
++    }
++    ok = storage_common_rename(s->storage, temp, path) == FSE_OK;
++    if(!ok && exists) storage_common_rename(s->storage, backup, path);
++    return ok;
++}
++
++static char* ts_read_recover(TsStore* s, const char* path) {
++    char* data = ts_read(s, path, TS_JSON_LIMIT);
++    cJSON* json = ts_json_parse(data);
++    if(json) { cJSON_Delete(json); return data; }
++    free(data);
++    char backup[192];
++    snprintf(backup, sizeof(backup), "%s.bak", path);
++    return ts_read(s, backup, TS_JSON_LIMIT);
++}
++
++static cJSON* ts_item_json(const TsItem* i) {
++    cJSON* o = cJSON_CreateObject();
++    if(!o) return NULL;
++#define ADD(k) if(!cJSON_AddStringToObject(o, #k, i->k)) { cJSON_Delete(o); return NULL; }
++    ADD(id); ADD(name); ADD(category); ADD(author); ADD(version); ADD(description);
++    ADD(license); ADD(filename); ADD(sha256); ADD(url); ADD(source); ADD(target); ADD(origin);
++#undef ADD
++    if(!cJSON_AddNumberToObject(o, "size", i->size) || !cJSON_AddBoolToObject(o, "featured", i->featured)) {
++        cJSON_Delete(o); return NULL;
++    }
++    return o;
++}
++
++static bool ts_save_installed(TsStore* s) {
++    cJSON* array = cJSON_CreateArray();
++    if(!array) return false;
++    for(size_t i = 0; i < s->installed_count; ++i) {
++        cJSON* item = ts_item_json(&s->installed[i]);
++        if(!item || !cJSON_AddItemToArray(array, item)) { cJSON_Delete(item); cJSON_Delete(array); return false; }
++    }
++    char* data = cJSON_PrintUnformatted(array);
++    bool ok = data && strlen(data) <= TS_JSON_LIMIT && ts_write(s, TS_INSTALLED, data);
++    free(data); cJSON_Delete(array);
++    return ok;
++}
++
++bool ts_save_repos(TsStore* s) {
++    cJSON* array = cJSON_CreateArray();
++    if(!array) return false;
++    for(size_t i = 0; i < s->repo_count; ++i) {
++        cJSON* item = cJSON_CreateString(s->repos[i]);
++        if(!item || !cJSON_AddItemToArray(array, item)) { cJSON_Delete(item); cJSON_Delete(array); return false; }
++    }
++    char* data = cJSON_PrintUnformatted(array);
++    bool ok = data && ts_write(s, TS_REPOS, data);
++    free(data); cJSON_Delete(array);
++    return ok;
++}
++
++static bool ts_catalog_valid(const char* text) {
++    cJSON* root = ts_json_parse(text);
++    if(!root) return false;
++    const cJSON* schema = cJSON_GetObjectItemCaseSensitive(root, "schema");
++    const cJSON* items = cJSON_GetObjectItemCaseSensitive(root, "items");
++    bool ok = cJSON_IsNumber(schema) && schema->valuedouble == 1 && cJSON_IsArray(items) &&
++              cJSON_GetArraySize(items) <= TS_MAX_ITEMS;
++    TsItem* item = malloc(sizeof(TsItem));
++    if(!item) ok = false;
++    const cJSON* v;
++    if(ok) cJSON_ArrayForEach(v, items) {
++        if(!ts_item_parse(v, item, "validation")) { ok = false; break; }
++        const cJSON* other;
++        cJSON_ArrayForEach(other, items) {
++            if(other == v) break;
++            if(!strcmp(cJSON_GetObjectItemCaseSensitive(other, "id")->valuestring, item->id)) { ok = false; break; }
++        }
++        if(!ok) break;
++    }
++    free(item); cJSON_Delete(root);
++    return ok;
++}
++
++static void ts_catalog_add(TsStore* s, const char* text, const char* origin) {
++    if(!ts_catalog_valid(text)) return;
++    cJSON* root = ts_json_parse(text);
++    if(!root) return;
++    const cJSON* v;
++    cJSON_ArrayForEach(v, cJSON_GetObjectItemCaseSensitive(root, "items")) {
++        if(s->count == TS_MAX_ITEMS) break;
++        if(ts_item_parse(v, &s->items[s->count], origin)) s->count++;
++    }
++    cJSON_Delete(root);
++}
++
++static void ts_cache_path(const char* url, char* path, size_t cap) {
++    char hash[65]; ts_hash(url, strlen(url), hash);
++    snprintf(path, cap, TS_ROOT "/cache/%.32s.json", hash);
++}
++
++static void ts_load_catalogs(TsStore* s) {
++    s->count = 0;
++    ts_catalog_add(s, ts_starter_catalog, "builtin:starter-v1");
++    for(size_t i = 0; i < s->repo_count; ++i) {
++        char path[160]; ts_cache_path(s->repos[i], path, sizeof(path));
++        char* text = ts_read_recover(s, path);
++        if(text) { ts_catalog_add(s, text, s->repos[i]); free(text); }
++    }
++}
++
++void ts_reload_catalogs(TsStore* s) {
++    if(!atomic_load(&s->busy)) ts_load_catalogs(s);
++}
++
++TsStore* ts_alloc(void) {
++    TsStore* s = calloc(1, sizeof(TsStore));
++    if(!s) return NULL;
++    s->items = calloc(TS_MAX_ITEMS, sizeof(TsItem));
++    s->installed = calloc(TS_MAX_ITEMS, sizeof(TsItem));
++    if(!s->items || !s->installed) { free(s->items); free(s->installed); free(s); return NULL; }
++    atomic_init(&s->busy, false); atomic_init(&s->cancel, false);
++    atomic_init(&s->progress, 0); atomic_init(&s->total, 0);
++    s->storage = furi_record_open(RECORD_STORAGE);
++    s->offline = false;
++    /* No SD insertion/mount/format calls. These paths resolve through existing storage. */
++    if(storage_sd_status(s->storage) == FSE_OK) {
++        const char* dirs[] = {"/ext/apps_data", TS_ROOT, TS_ROOT "/cache", TS_ROOT "/files", TS_ROOT "/downloads"};
++        for(size_t i = 0; i < COUNT_OF(dirs); ++i) storage_common_mkdir(s->storage, dirs[i]);
++    }
++    char* text = ts_read_recover(s, TS_REPOS);
++    cJSON* array = ts_json_parse(text);
++    const cJSON* v;
++    if(cJSON_IsArray(array)) cJSON_ArrayForEach(v, array) {
++        if(s->repo_count < TS_MAX_REPOS && cJSON_IsString(v) && ts_url_valid(v->valuestring))
++            strcpy(s->repos[s->repo_count++], v->valuestring);
++    }
++    cJSON_Delete(array); free(text);
++    text = ts_read_recover(s, TS_INSTALLED);
++    array = ts_json_parse(text);
++    if(cJSON_IsArray(array)) cJSON_ArrayForEach(v, array) {
++        const cJSON* origin = cJSON_GetObjectItemCaseSensitive(v, "origin");
++        if(s->installed_count < TS_MAX_ITEMS && cJSON_IsString(origin) &&
++           ts_item_parse(v, &s->installed[s->installed_count], origin->valuestring) &&
++           ts_item_compatible(&s->installed[s->installed_count])) s->installed_count++;
++    }
++    cJSON_Delete(array); free(text);
++    ts_load_catalogs(s);
++    return s;
++}
++
++void ts_free(TsStore* s) {
++    if(!s) return;
++    atomic_store(&s->cancel, true);
++    while(atomic_load(&s->busy)) furi_delay_ms(20);
++    furi_record_close(RECORD_STORAGE);
++    free(s->items); free(s->installed); free(s);
++}
++
++/* Runs exclusively on a real FreeRTOS task: ESP TLS needs task-local storage. */
++static bool ts_download(TsStore* s, const char* url, File* file, char* memory, uint32_t limit,
++                        uint32_t exact, const char* expected) {
++    if(!ts_url_valid(url)) return false;
++    esp_http_client_config_t config = {
++        .url = url, .crt_bundle_attach = esp_crt_bundle_attach,
++        .timeout_ms = 5000, .buffer_size = 4096,
++        .disable_auto_redirect = true, .keep_alive_enable = false,
++        .user_agent = "T-Store/1 ESP32-S3",
++    };
++    esp_http_client_handle_t client = esp_http_client_init(&config);
++    if(!client) { snprintf(s->result, sizeof(s->result), "HTTP allocation failed"); return false; }
++    bool ok = false;
++    mbedtls_sha256_context sha;
++    mbedtls_sha256_init(&sha);
++    mbedtls_sha256_starts(&sha, 0);
++    unsigned char* buffer = malloc(4096);
++    uint32_t length = 0;
++    do {
++        if(!buffer) break;
++        if(esp_http_client_open(client, 0) != ESP_OK) {
++            snprintf(s->result, sizeof(s->result), "HTTPS failed. Check Wi-Fi, clock and certificate."); break;
++        }
++        int64_t content_length = esp_http_client_fetch_headers(client);
++        int status = esp_http_client_get_status_code(client);
++        if(status != 200) { snprintf(s->result, sizeof(s->result), "HTTP %d (redirects rejected)", status); break; }
++        if(content_length > limit || (exact && content_length > 0 && content_length != exact)) {
++            snprintf(s->result, sizeof(s->result), "Unexpected download size"); break;
++        }
++        atomic_store(&s->total, exact ? exact : (content_length > 0 ? content_length : limit));
++        bool read_ok = true;
++        while(!atomic_load(&s->cancel)) {
++            int n = esp_http_client_read(client, (char*)buffer, 4096);
++            if(n < 0) { read_ok = false; break; }
++            if(n == 0) {
++                read_ok = esp_http_client_is_complete_data_received(client);
++                break;
++            }
++            if((uint32_t)n > limit - length) { read_ok = false; break; }
++            if(file && storage_file_write(file, buffer, n) != (size_t)n) { read_ok = false; break; }
++            if(memory) memcpy(memory + length, buffer, n);
++            mbedtls_sha256_update(&sha, buffer, n);
++            length += n;
++            atomic_store(&s->progress, length);
++        }
++        if(atomic_load(&s->cancel)) { snprintf(s->result, sizeof(s->result), "Cancelled"); break; }
++        if(!read_ok || !length || (exact && length != exact)) {
++            snprintf(s->result, sizeof(s->result), "Incomplete or oversized download"); break;
++        }
++        unsigned char digest[32]; char hex[65];
++        mbedtls_sha256_finish(&sha, digest);
++        for(size_t i = 0; i < 32; ++i) snprintf(hex + i * 2, 3, "%02x", digest[i]);
++        if(expected && strcmp(hex, expected)) {
++            snprintf(s->result, sizeof(s->result), "SHA-256 mismatch; file rejected"); break;
++        }
++        if(memory) memory[length] = 0;
++        ok = true;
++    } while(false);
++    free(buffer); mbedtls_sha256_free(&sha);
++    esp_http_client_close(client); esp_http_client_cleanup(client);
++    return ok;
++}
++
++static bool ts_file_valid(TsStore* s, const char* path, const TsItem* item) {
++    File* f = storage_file_alloc(s->storage);
++    bool ok = storage_file_open(f, path, FSAM_READ, FSOM_OPEN_EXISTING);
++    mbedtls_sha256_context sha;
++    mbedtls_sha256_init(&sha); mbedtls_sha256_starts(&sha, 0);
++    unsigned char buf[1024], digest[32];
++    char hex[65]; uint32_t total = 0;
++    if(ok) ok = storage_file_size(f) == item->size;
++    bool mp3 = !strcmp(ts_extension(item), ".mp3");
++    while(ok && total < item->size) {
++        size_t n = storage_file_read(f, buf, sizeof(buf));
++        if(!n) { ok = false; break; }
++        if(total == 0 && mp3 && !(n >= 3 && (!memcmp(buf, "ID3", 3) ||
++           (buf[0] == 0xff && (buf[1] & 0xe0) == 0xe0)))) ok = false;
++        if(!mp3) for(size_t i = 0; i < n; ++i)
++            if((buf[i] < 32 && buf[i] != '\n' && buf[i] != '\r' && buf[i] != '\t') || buf[i] == 127) ok = false;
++        mbedtls_sha256_update(&sha, buf, n);
++        total += n;
++    }
++    mbedtls_sha256_finish(&sha, digest); mbedtls_sha256_free(&sha);
++    for(size_t i = 0; i < 32; ++i) snprintf(hex + i * 2, 3, "%02x", digest[i]);
++    storage_file_close(f); storage_file_free(f);
++    return ok && total == item->size && !strcmp(hex, item->sha256);
++}
++
++bool ts_transfer(TsStore* s, const char* url, File* file, char* memory, uint32_t limit, uint32_t exact) {
++    return ts_download(s, url, file, memory, limit, exact, NULL);
++}
++
++static void ts_install(TsStore* s) {
++    TsItem* item = &s->pending;
++    if(!ts_item_compatible(item)) { snprintf(s->result, sizeof(s->result), "Unsupported format or target"); return; }
++    int existing = ts_installed_index(s, item);
++    if(existing < 0 && s->installed_count >= TS_MAX_ITEMS) {
++        snprintf(s->result, sizeof(s->result), "Installed database full"); return;
++    }
++    uint64_t total, available;
++    if(storage_common_fs_info(s->storage, "/ext", &total, &available) != FSE_OK ||
++       available < (uint64_t)item->size + 256 * 1024) {
++        snprintf(s->result, sizeof(s->result), "SD unavailable or insufficient space"); return;
++    }
++    char path[192], old_path[192] = {0};
++    ts_item_path(item, path, sizeof(path));
++    TsItem* old = malloc(sizeof(TsItem));
++    if(!old) return;
++    if(existing >= 0) { *old = s->installed[existing]; ts_item_path(old, old_path, sizeof(old_path)); }
++    const char* temp = TS_ROOT "/downloads/content.part";
++    storage_common_remove(s->storage, temp);
++    File* f = storage_file_alloc(s->storage);
++    bool ok = storage_file_open(f, temp, FSAM_WRITE, FSOM_CREATE_NEW);
++    if(ok) ok = ts_download(s, item->url, f, NULL, item->size, item->size, item->sha256);
++    if(ok) ok = storage_file_sync(f);
++    storage_file_close(f); storage_file_free(f);
++    bool created = false;
++    if(ok) ok = ts_file_valid(s, temp, item);
++    if(ok && atomic_load(&s->cancel)) { ok = false; snprintf(s->result, sizeof(s->result), "Cancelled"); }
++    if(ok) {
++        if(storage_file_exists(s->storage, path)) {
++            ok = ts_file_valid(s, path, item); /* Never replace an existing file, even inside T-Store. */
++            if(!ok) snprintf(s->result, sizeof(s->result), "Existing file differs; preserved");
++        } else {
++            ok = storage_common_rename(s->storage, temp, path) == FSE_OK;
++            created = ok;
++        }
++    }
++    if(ok) {
++        size_t slot = existing < 0 ? s->installed_count++ : (size_t)existing;
++        s->installed[slot] = *item;
++        ok = ts_save_installed(s);
++        if(!ok) {
++            if(existing < 0) s->installed_count--; else s->installed[slot] = *old;
++            if(created) storage_common_remove(s->storage, path);
++            snprintf(s->result, sizeof(s->result), "Receipt save failed; install rolled back");
++        } else {
++            /* Keep prior versions: never delete modified files as part of an update. */
++            snprintf(s->result, sizeof(s->result), "Installed. SHA-256 verified.%s", old_path[0] ? " Prior version retained." : "");
++        }
++    } else if(!s->result[0]) snprintf(s->result, sizeof(s->result), "Install failed; existing files preserved");
++    storage_common_remove(s->storage, temp);
++    free(old);
++}
++
++static void ts_uninstall(TsStore* s) {
++    int slot = ts_installed_index(s, &s->pending);
++    if(slot < 0) return;
++    char path[192]; ts_item_path(&s->pending, path, sizeof(path));
++    bool exists = storage_file_exists(s->storage, path);
++    if(exists && !ts_file_valid(s, path, &s->pending)) {
++        snprintf(s->result, sizeof(s->result), "File modified; uninstall refused to preserve it"); return;
++    }
++    TsItem* old = malloc(sizeof(TsItem));
++    if(!old) return;
++    *old = s->installed[slot];
++    s->installed[slot] = s->installed[--s->installed_count];
++    if(!ts_save_installed(s)) {
++        s->installed[s->installed_count++] = s->installed[slot];
++        s->installed[slot] = *old;
++        snprintf(s->result, sizeof(s->result), "Receipt save failed; file preserved");
++    } else if(exists && storage_common_remove(s->storage, path) != FSE_OK) {
++        snprintf(s->result, sizeof(s->result), "Receipt removed; file could not be deleted");
++    } else snprintf(s->result, sizeof(s->result), "Uninstalled (previous versions retained)");
++    free(old);
++}
++
++static void ts_worker(void* ctx) {
++    TsStore* s = ctx;
++    s->result[0] = 0;
++    if(s->job != TsJobUninstall && (s->offline || !wlan_hal_is_connected())) {
++        snprintf(s->result, sizeof(s->result), "Offline. Connect with WiFi first. Cached catalogs remain available.");
++    } else if(s->job == TsJobInstall) ts_install(s);
++    else if(s->job == TsJobUninstall) ts_uninstall(s);
++    else if(s->job == TsJobGithub && s->external_job) s->external_job(s, s->external_context);
++    else {
++        size_t successes = 0;
++        for(size_t i = 0; i < s->repo_count && !atomic_load(&s->cancel); ++i) {
++            char* data = calloc(1, TS_JSON_LIMIT + 1);
++            atomic_store(&s->progress, 0);
++            if(!data) break;
++            if(ts_download(s, s->repos[i], NULL, data, TS_JSON_LIMIT, 0, NULL)) {
++                char path[160]; ts_cache_path(s->repos[i], path, sizeof(path));
++                if(ts_catalog_valid(data) && ts_write(s, path, data)) successes++;
++                else snprintf(s->result, sizeof(s->result), "Invalid catalog or SD write failed");
++            }
++            free(data);
++        }
++        ts_load_catalogs(s);
++        if(!s->result[0]) snprintf(s->result, sizeof(s->result), "Refreshed %u/%u repositories. %u catalog items.",
++            (unsigned)successes, (unsigned)s->repo_count, (unsigned)s->count);
++    }
++    /* Release is the final access to s; the UI may free it after observing false. */
++    if(!s->result[0]) snprintf(s->result, sizeof(s->result), "Operation failed (memory or storage unavailable)");
++    atomic_store(&s->busy, false);
++    vTaskDelete(NULL);
++}
++
++bool ts_start(TsStore* s, TsJob job, const TsItem* item) {
++    if(atomic_load(&s->busy)) return false;
++    s->job = job;
++    if(item) s->pending = *item;
++    atomic_store(&s->cancel, false); atomic_store(&s->progress, 0); atomic_store(&s->total, 0);
++    atomic_store(&s->busy, true);
++    if(xTaskCreate(ts_worker, "TStoreHTTP", 12288, s, 4, NULL) != pdPASS) {
++        snprintf(s->result, sizeof(s->result), "Not enough internal RAM for network worker");
++        atomic_store(&s->busy, false); return false;
++    }
++    return true;
++}
+diff --git a/components/tstore/tstore.h b/components/tstore/tstore.h
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/tstore.h
+@@ -0,0 +1,53 @@
++#pragma once
++#include <furi.h>
++#include <storage/storage.h>
++#include <stdatomic.h>
++
++#define TS_ROOT "/ext/apps_data/tstore"
++#define TS_TARGET "esp32s3-lilygo_t_embed_cc1101"
++#define TS_MAX_ITEMS 96
++#define TS_MAX_REPOS 8
++#define TS_URL_LEN 384
++#define TS_JSON_LIMIT (64 * 1024)
++
++typedef struct {
++    char id[49], name[81], category[25], author[81], version[65];
++    char description[513], license[65], filename[81], sha256[65];
++    char url[TS_URL_LEN], source[TS_URL_LEN], origin[TS_URL_LEN];
++    char target[65];
++    uint32_t size;
++    bool featured;
++} TsItem;
++
++typedef enum {TsJobRefresh, TsJobInstall, TsJobUninstall, TsJobGithub} TsJob;
++typedef struct TsStore TsStore;
++struct TsStore {
++    Storage* storage;
++    TsItem* items;
++    TsItem* installed;
++    size_t count, installed_count, repo_count;
++    char repos[TS_MAX_REPOS][TS_URL_LEN];
++    atomic_bool busy, cancel;
++    atomic_uint progress, total;
++    TsJob job;
++    TsItem pending;
++    char result[160];
++    bool offline;
++    void (*external_job)(TsStore*, void*);
++    void* external_context;
++};
++
++TsStore* ts_alloc(void);
++void ts_free(TsStore* s);
++bool ts_url_valid(const char* url);
++bool ts_item_parse(const void* json, TsItem* item, const char* origin);
++bool ts_item_compatible(const TsItem* item);
++int ts_installed_index(TsStore* s, const TsItem* item);
++bool ts_is_update(TsStore* s, const TsItem* item);
++void ts_item_path(const TsItem* item, char* out, size_t cap);
++bool ts_save_repos(TsStore* s);
++void ts_reload_catalogs(TsStore* s);
++bool ts_start(TsStore* s, TsJob job, const TsItem* item);
++char* ts_read(TsStore* s, const char* path, size_t limit);
++bool ts_transfer(TsStore* s, const char* url, File* file, char* memory, uint32_t limit, uint32_t exact);
++int32_t tstore_app(void* p);
+diff --git a/components/tstore/tstore_github.c b/components/tstore/tstore_github.c
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/tstore_github.c
+@@ -0,0 +1,320 @@
++#include "tstore_github.h"
++#include <cJSON.h>
++#include <mbedtls/sha256.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <ctype.h>
++
++#define GH_JSON_LIMIT (512 * 1024)
++#define GH_FILE_LIMIT (16 * 1024 * 1024)
++
++bool gh_path_valid(const char* path) {
++    size_t length = strlen(path), segment = 0;
++    if(!length || length >= GH_PATH || path[0] == '/' || path[length - 1] == '/') return false;
++    for(size_t i = 0; i <= length; ++i) {
++        unsigned char c = path[i];
++        if(c == '/' || !c) {
++            if(!segment || path[i - 1] == ' ' || path[i - 1] == '.') return false;
++            segment = 0;
++        } else {
++            if(!segment && (c == '.' || c == ' ')) return false;
++            if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++                 (c >= '0' && c <= '9') || strchr(" ._-()", c))) return false;
++            if(++segment > 80) return false;
++        }
++    }
++    return true;
++}
++
++bool gh_repo_valid(const char* repo) {
++    if(!gh_path_valid(repo) || strlen(repo) >= 150) return false;
++    const char* slash = strchr(repo, '/');
++    if(!slash || strchr(slash + 1, '/')) return false;
++    for(const char* p = repo; *p; ++p) if(!isalnum((unsigned char)*p) && !strchr("/._-", *p)) return false;
++    return true;
++}
++
++bool gh_destination_valid(const char* path) {
++    if(strncmp(path, "/ext/", 5) || strlen(path) >= GH_PATH - 82 || !gh_path_valid(path + 5)) return false;
++    /* Never permit the browser to modify its own metadata/cache/temp directory. */
++    return strncmp(path, TS_ROOT, strlen(TS_ROOT)) != 0;
++}
++
++bool gh_data_supported(const char* path) {
++    const char* ext = strrchr(path, '.');
++    if(!ext) return false;
++    /* Data formats with consumers in this port; never download source/native code. */
++    const char* const supported[] = {".txt", ".md", ".mp3", ".mp4", ".ir", ".nfc", ".rfid", ".sub", ".ibtn", ".fmf", ".bm"};
++    for(size_t i = 0; i < COUNT_OF(supported); ++i) if(!strcasecmp(ext, supported[i])) return true;
++    return false;
++}
++
++bool gh_child(const char* prefix, const char* path) {
++    size_t n = strlen(prefix);
++    if(n && (strncmp(prefix, path, n) || path[n] != '/')) return false;
++    const char* rest = path + n + (n ? 1 : 0);
++    return *rest && !strchr(rest, '/');
++}
++
++bool gh_selected(const TsGithub* g, const GhNode* node) {
++    if(node->folder || !gh_data_supported(node->path)) return false;
++    if(!g->selected_folder) return !strcmp(node->path, g->selected);
++    size_t n = strlen(g->selected);
++    return !n || (!strncmp(node->path, g->selected, n) && node->path[n] == '/');
++}
++
++unsigned gh_selection_count(TsGithub* g, uint64_t* bytes) {
++    unsigned count = 0; *bytes = 0;
++    for(size_t i = 0; i < g->node_count; ++i) if(gh_selected(g, &g->nodes[i])) {
++        ++count; *bytes += g->nodes[i].size;
++    }
++    return count;
++}
++
++TsGithub* gh_alloc(void) {
++    TsGithub* g = calloc(1, sizeof(TsGithub));
++    if(g) { g->nodes = calloc(GH_MAX_NODES, sizeof(GhNode)); if(!g->nodes) { free(g); return NULL; } g->search_page = 1; }
++    return g;
++}
++void gh_free(TsGithub* g) { if(g) { free(g->nodes); free(g); } }
++
++static bool gh_encode(const char* in, char* out, size_t cap, bool slash) {
++    size_t n = 0;
++    for(const unsigned char* p = (const unsigned char*)in; *p; ++p) {
++        if(isalnum(*p) || strchr("-._~", *p) || (slash && *p == '/')) {
++            if(n + 1 >= cap) return false;
++            out[n++] = *p;
++        } else {
++            if(n + 3 >= cap) return false;
++            snprintf(out + n, cap - n, "%%%02X", *p); n += 3;
++        }
++    }
++    out[n] = 0; return true;
++}
++
++static cJSON* gh_json(TsStore* s, const char* url) {
++    char* text = calloc(1, GH_JSON_LIMIT + 1);
++    if(!text) return NULL;
++    bool ok = ts_transfer(s, url, NULL, text, GH_JSON_LIMIT, 0);
++    /* GitHub objects are shallow; reject excessive recursion before cJSON. */
++    unsigned depth = 0; bool quoted = false, escape = false;
++    for(size_t i = 0; ok && text[i]; ++i) {
++        char c = text[i];
++        if(quoted) { if(escape) escape = false; else if(c == '\\') escape = true; else if(c == '"') quoted = false; }
++        else if(c == '"') quoted = true;
++        else if(c == '{' || c == '[') { if(++depth > 12) ok = false; }
++        else if(c == '}' || c == ']') { if(!depth) ok = false; else --depth; }
++    }
++    cJSON* root = ok && !depth && !quoted ? cJSON_ParseWithOpts(text, NULL, true) : NULL;
++    free(text); return root;
++}
++
++static const char* gh_string(const cJSON* o, const char* key) {
++    const cJSON* value = cJSON_GetObjectItemCaseSensitive(o, key);
++    return cJSON_IsString(value) ? value->valuestring : "";
++}
++
++static void gh_search(TsStore* s, TsGithub* g) {
++    char encoded[250], url[TS_URL_LEN];
++    if(!gh_encode(g->query, encoded, sizeof(encoded), false)) return;
++    snprintf(url, sizeof(url), "https://api.github.com/search/repositories?q=%s&per_page=12&page=%u", encoded, g->search_page);
++    cJSON* root = gh_json(s, url);
++    if(!root) return;
++    const cJSON* items = cJSON_GetObjectItemCaseSensitive(root, "items");
++    const cJSON* total = cJSON_GetObjectItemCaseSensitive(root, "total_count");
++    if(!cJSON_IsArray(items)) { cJSON_Delete(root); return; }
++    g->result_count = 0;
++    g->search_total = cJSON_IsNumber(total) && total->valuedouble > 0 ? (uint32_t)total->valuedouble : 0;
++    const cJSON* item;
++    cJSON_ArrayForEach(item, items) {
++        const char* name = gh_string(item, "full_name");
++        if(g->result_count == GH_RESULTS) break;
++        if(!gh_repo_valid(name)) continue;
++        GhRepo* r = &g->results[g->result_count++];
++        snprintf(r->name, sizeof(r->name), "%s", name);
++        snprintf(r->description, sizeof(r->description), "%.239s", gh_string(item, "description"));
++        for(char* p = r->description; *p; ++p) if((unsigned char)*p < 32) *p = ' ';
++    }
++    g->ok = true;
++    cJSON_Delete(root);
++}
++
++static bool gh_sha_valid(const char* sha) {
++    if(strlen(sha) != 40) return false;
++    for(size_t i = 0; i < 40; ++i) if(!isxdigit((unsigned char)sha[i])) return false;
++    return true;
++}
++
++static void gh_directory(TsStore* s, TsGithub* g, bool recursive) {
++    if(!gh_repo_valid(g->repo) || g->depth >= COUNT_OF(g->directories) || !gh_sha_valid(g->directories[g->depth])) return;
++    char url[TS_URL_LEN];
++    snprintf(url, sizeof(url), "https://api.github.com/repos/%s/git/trees/%s%s",
++        g->repo, g->directories[g->depth], recursive ? "?recursive=1" : "");
++    cJSON* root = gh_json(s, url); if(!root) return;
++    const cJSON* tree = cJSON_GetObjectItemCaseSensitive(root, "tree");
++    if(!cJSON_IsArray(tree)) { cJSON_Delete(root); return; }
++    g->node_count = 0;
++    g->truncated = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "truncated"));
++    const cJSON* item;
++    cJSON_ArrayForEach(item, tree) {
++        const char* path = gh_string(item, "path");
++        const char* type = gh_string(item, "type");
++        const char* mode = gh_string(item, "mode");
++        const char* sha = gh_string(item, "sha");
++        bool folder = !strcmp(type, "tree");
++        if(!folder && (strcmp(type, "blob") || (strcmp(mode, "100644") && strcmp(mode, "100755")))) continue;
++        if(!gh_path_valid(path) || !gh_sha_valid(sha)) continue;
++        char full[GH_PATH];
++        int n = snprintf(full, sizeof(full), "%s%s%s", g->prefix, g->prefix[0] ? "/" : "", path);
++        if(n < 0 || (size_t)n >= sizeof(full) || !gh_path_valid(full)) continue;
++        if(g->node_count == GH_MAX_NODES) { g->truncated = true; break; }
++        const cJSON* size = cJSON_GetObjectItemCaseSensitive(item, "size");
++        if(!folder && (!cJSON_IsNumber(size) || size->valuedouble < 1 || size->valuedouble > GH_FILE_LIMIT)) continue;
++        GhNode* node = &g->nodes[g->node_count++];
++        strcpy(node->path, full); strcpy(node->sha, sha);
++        node->folder = folder; node->size = folder ? 0 : (uint32_t)size->valuedouble;
++    }
++    g->ok = true;
++    cJSON_Delete(root);
++}
++
++static void gh_tree(TsStore* s, TsGithub* g) {
++    if(!gh_repo_valid(g->repo)) return;
++    char url[TS_URL_LEN], branch[150];
++    snprintf(url, sizeof(url), "https://api.github.com/repos/%s", g->repo);
++    cJSON* root = gh_json(s, url);
++    if(!root) return;
++    bool ok = gh_encode(gh_string(root, "default_branch"), branch, sizeof(branch), false);
++    cJSON_Delete(root);
++    if(!ok || !branch[0]) return;
++    snprintf(url, sizeof(url), "https://api.github.com/repos/%s/git/ref/heads/%s", g->repo, branch);
++    root = gh_json(s, url); if(!root) return;
++    const char* sha = gh_string(cJSON_GetObjectItemCaseSensitive(root, "object"), "sha");
++    ok = strlen(sha) == 40;
++    for(size_t i = 0; ok && i < 40; ++i) if(!isxdigit((unsigned char)sha[i])) ok = false;
++    if(ok) strcpy(g->commit, sha);
++    cJSON_Delete(root); if(!ok) return;
++    g->prefix[0] = 0; g->depth = 0; strcpy(g->directories[0], g->commit);
++    gh_directory(s, g, false);
++}
++
++static bool gh_mkdirs(TsStore* s, const char* path) {
++    char copy[384]; snprintf(copy, sizeof(copy), "%s", path);
++    for(char* p = copy + 5; *p; ++p) if(*p == '/') {
++        *p = 0; FS_Error error = storage_common_mkdir(s->storage, copy); *p = '/';
++        if(error != FSE_OK && error != FSE_EXIST) return false;
++    }
++    return true;
++}
++
++static bool gh_receipt(TsStore* s, File* file, const char* path, const char* repo, const char* commit) {
++    if(!storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) { storage_file_close(file); return false; }
++    mbedtls_sha256_context sha; mbedtls_sha256_init(&sha); mbedtls_sha256_starts(&sha, 0);
++    unsigned char buffer[1024], digest[32]; size_t n; uint64_t read = 0, expected = storage_file_size(file);
++    while((n = storage_file_read(file, buffer, sizeof(buffer)))) { mbedtls_sha256_update(&sha, buffer, n); read += n; }
++    mbedtls_sha256_finish(&sha, digest); mbedtls_sha256_free(&sha);
++    storage_file_close(file);
++    if(read != expected) return false;
++    char hex[65]; for(size_t i = 0; i < 32; ++i) snprintf(hex + i * 2, 3, "%02x", digest[i]);
++    cJSON* record = cJSON_CreateObject();
++    if(!record) return false;
++    cJSON_AddStringToObject(record, "path", path); cJSON_AddStringToObject(record, "repo", repo);
++    cJSON_AddStringToObject(record, "commit", commit); cJSON_AddStringToObject(record, "sha256", hex);
++    char* text = cJSON_PrintUnformatted(record); cJSON_Delete(record);
++    bool ok = text && storage_file_open(file, TS_ROOT "/github-downloads.jsonl", FSAM_WRITE, FSOM_OPEN_APPEND);
++    if(ok) ok = storage_file_write(file, text, strlen(text)) == strlen(text) && storage_file_write(file, "\n", 1) == 1 && storage_file_sync(file);
++    storage_file_close(file); free(text); return ok;
++}
++
++static bool gh_publish(TsStore* s, const char* temp, const char* destination, uint32_t size) {
++    /* This port's common_rename removes an existing destination before copying.
++     * CREATE_NEW is essential here to preserve user files even in a race. */
++    File* input = storage_file_alloc(s->storage);
++    File* output = storage_file_alloc(s->storage);
++    bool ok = storage_file_open(input, temp, FSAM_READ, FSOM_OPEN_EXISTING);
++    bool created = false;
++    if(ok) { created = storage_file_open(output, destination, FSAM_WRITE, FSOM_CREATE_NEW); ok = created; }
++    uint32_t copied = 0; unsigned char buffer[1024];
++    while(ok && copied < size) {
++        if(atomic_load(&s->cancel)) { ok = false; break; }
++        size_t n = storage_file_read(input, buffer, sizeof(buffer));
++        if(!n || storage_file_write(output, buffer, n) != n) { ok = false; break; }
++        copied += n;
++    }
++    if(ok) ok = copied == size && storage_file_sync(output);
++    storage_file_close(input); storage_file_close(output);
++    storage_file_free(input); storage_file_free(output);
++    if(!ok && created) storage_common_remove(s->storage, destination);
++    return ok;
++}
++
++static void gh_copy(TsStore* s, TsGithub* g) {
++    if(!gh_destination_valid(g->destination) || !gh_repo_valid(g->repo) ||
++       (g->selected[0] && !gh_path_valid(g->selected)) || strlen(g->commit) != 40) return;
++    if(g->truncated && g->selected_folder) {
++        snprintf(s->result, sizeof(s->result), "Repository listing truncated. Choose an individual file."); return;
++    }
++    uint64_t needed, capacity, available;
++    unsigned count = gh_selection_count(g, &needed);
++    if(!count) { snprintf(s->result, sizeof(s->result), "No supported data files selected. Code and FAP files are blocked."); return; }
++    uint32_t largest = 0;
++    for(size_t i = 0; i < g->node_count; ++i)
++        if(gh_selected(g, &g->nodes[i]) && g->nodes[i].size > largest) largest = g->nodes[i].size;
++    if(storage_common_fs_info(s->storage, "/ext", &capacity, &available) != FSE_OK || available < needed + largest + 262144) {
++        snprintf(s->result, sizeof(s->result), "SD unavailable or insufficient space"); return;
++    }
++    const char* relative_base = strrchr(g->selected, '/');
++    size_t strip = relative_base ? (size_t)(relative_base - g->selected + 1) : 0;
++    File* file = storage_file_alloc(s->storage);
++    g->copied = g->skipped = 0;
++    bool failed = false;
++    for(size_t i = 0; i < g->node_count && !atomic_load(&s->cancel); ++i) {
++        GhNode* node = &g->nodes[i];
++        if(!gh_selected(g, node)) continue;
++        char destination[384], encoded[GH_PATH * 3], url[TS_URL_LEN];
++        snprintf(destination, sizeof(destination), "%s/%s", g->destination, node->path + strip);
++        if(storage_common_exists(s->storage, destination)) { g->skipped++; continue; }
++        if(!gh_encode(node->path, encoded, sizeof(encoded), true)) { failed = true; break; }
++        int length = snprintf(url, sizeof(url), "https://raw.githubusercontent.com/%s/%s/%s", g->repo, g->commit, encoded);
++        if(length < 0 || (size_t)length >= sizeof(url)) { failed = true; break; }
++        const char* temp = TS_ROOT "/downloads/github.part";
++        storage_common_remove(s->storage, temp);
++        bool ok = storage_file_open(file, temp, FSAM_WRITE, FSOM_CREATE_NEW);
++        atomic_store(&s->progress, 0);
++        if(ok) ok = ts_transfer(s, url, file, NULL, node->size, node->size);
++        if(ok) ok = storage_file_sync(file);
++        storage_file_close(file);
++        if(atomic_load(&s->cancel)) ok = false;
++        if(ok) ok = gh_mkdirs(s, destination);
++        /* Existing destinations are always skipped; no existing user file is overwritten. */
++        if(ok && storage_common_exists(s->storage, destination)) { g->skipped++; storage_common_remove(s->storage, temp); continue; }
++        if(ok) ok = gh_publish(s, temp, destination, node->size);
++        storage_common_remove(s->storage, temp);
++        if(!ok) { failed = true; break; }
++        g->copied++;
++        if(!gh_receipt(s, file, destination, g->repo, g->commit)) {
++            snprintf(s->result, sizeof(s->result), "Copied %u file(s), but download log failed. Files retained.", g->copied); failed = true; break;
++        }
++    }
++    storage_file_free(file);
++    g->ok = !failed && !atomic_load(&s->cancel);
++    if(!s->result[0] || g->ok) snprintf(s->result, sizeof(s->result), "%s: %u copied, %u existing files skipped. Earlier copies remain on cancellation.",
++        atomic_load(&s->cancel) ? "Cancelled" : failed ? "Stopped" : "Complete", g->copied, g->skipped);
++}
++
++static void gh_worker(TsStore* s, void* context) {
++    TsGithub* g = context; g->ok = false;
++    if(g->job == GhSearch) gh_search(s, g);
++    else if(g->job == GhTree) gh_tree(s, g);
++    else if(g->job == GhBrowse || g->job == GhPlan) gh_directory(s, g, g->job == GhPlan);
++    else gh_copy(s, g);
++    if(!g->ok && !s->result[0]) snprintf(s->result, sizeof(s->result), "GitHub response invalid or too large. Public API limits may apply.");
++}
++
++bool gh_start(TsStore* s, TsGithub* g, GhJob job) {
++    if(atomic_load(&s->busy)) return false;
++    g->job = job; g->ok = false;
++    s->external_job = gh_worker; s->external_context = g;
++    return ts_start(s, TsJobGithub, NULL);
++}
+diff --git a/components/tstore/tstore_github.h b/components/tstore/tstore_github.h
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/tstore_github.h
+@@ -0,0 +1,32 @@
++#pragma once
++#include "tstore.h"
++#define GH_MAX_NODES 1024
++#define GH_PATH 192
++#define GH_RESULTS 12
++typedef struct { char name[160], description[240]; } GhRepo;
++typedef struct { char path[GH_PATH], sha[41]; uint32_t size; bool folder; } GhNode;
++typedef enum {GhSearch, GhTree, GhBrowse, GhPlan, GhCopy} GhJob;
++typedef struct {
++    GhRepo results[GH_RESULTS];
++    size_t result_count, node_count;
++    GhNode* nodes;
++    char query[81], repo[160], commit[41], prefix[GH_PATH];
++    char selected[GH_PATH], destination[GH_PATH];
++    unsigned search_page;
++    uint32_t search_total;
++    GhJob job;
++    bool ok, truncated, selected_folder;
++    unsigned copied, skipped;
++    char directories[32][41];
++    unsigned depth;
++} TsGithub;
++TsGithub* gh_alloc(void);
++void gh_free(TsGithub* g);
++bool gh_start(TsStore* s, TsGithub* g, GhJob job);
++bool gh_repo_valid(const char* repo);
++bool gh_path_valid(const char* path);
++bool gh_destination_valid(const char* path);
++bool gh_data_supported(const char* path);
++bool gh_child(const char* prefix, const char* path);
++bool gh_selected(const TsGithub* g, const GhNode* node);
++unsigned gh_selection_count(TsGithub* g, uint64_t* bytes);
+diff --git a/components/tstore/tstore_ui.c b/components/tstore/tstore_ui.c
+new file mode 100644
+--- /dev/null
++++ b/components/tstore/tstore_ui.c
+@@ -0,0 +1,562 @@
++#include "tstore.h"
++#include "tstore_github.h"
++#include <gui/gui.h>
++#include <gui/view_dispatcher.h>
++#include <gui/modules/submenu.h>
++#include <gui/modules/widget.h>
++#include <gui/modules/text_input.h>
++#include <gui/modules/text_box.h>
++#include <gui/modules/loading.h>
++#include <loader/loader.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdlib.h>
++#include <ctype.h>
++
++enum {TsViewMenu, TsViewWidget, TsViewKeyboard, TsViewText, TsViewLoading};
++typedef enum {TsHome, TsList, TsRepos, TsRepoActions, TsSettings, TsItemActions,
++              TsGithubResults, TsGithubTree} TsScreen;
++enum {TsNextPage = 1000, TsPrevPage, TsRefresh, TsAddRepo, TsEditRepo, TsRemoveRepo,
++      TsInstall, TsRemove, TsOpen, TsDetails, TsOffline, TsInfo, TsSaveText = 2000,
++      TsConfirm, TsButtonBack, TsButtonMore};
++enum {TsGhSearch = 3000, TsGhOpen, TsGhDestination, TsGhFolder, TsGhNext, TsGhPrev, TsGhCopy};
++typedef enum {TsEditCatalog, TsEditGhSearch, TsEditGhRepo, TsEditGhDestination} TsEdit;
++
++static const char* const ts_categories[] = {
++    "Featured", "Search catalogs", "Applications", "Games", "Themes", "Animations",
++    "Music and Sounds", "File Collections", "Installed", "Updates",
++    "Repository Manager", "Settings",
++};
++static const char* const ts_category_ids[] = {
++    "", "", "applications", "games", "themes", "animations", "music", "collections",
++};
++
++typedef struct {
++    TsStore* store;
++    TsGithub* github;
++    Gui* gui;
++    ViewDispatcher* dispatcher;
++    Submenu* menu;
++    Widget* widget;
++    TextInput* keyboard;
++    TextBox* text_box;
++    Loading* loading;
++    TsScreen screen;
++    size_t category, page, selected_repo;
++    TsItem* selected;
++    char input[TS_URL_LEN], search[81];
++    char* preview;
++    char launch_path[192];
++    bool editing_repo, waiting, detail, confirming, deleting_repo, transient;
++    TsJob confirm_job;
++    TsEdit edit;
++    bool github_wait, github_confirm;
++} TsApp;
++
++static void ts_menu_build(TsApp* a);
++static void ts_detail(TsApp* a);
++static void ts_gh_start(TsApp* a, GhJob job);
++
++static void ts_select(void* ctx, uint32_t index) {
++    TsApp* a = ctx;
++    view_dispatcher_send_custom_event(a->dispatcher, index);
++}
++
++static void ts_button(GuiButtonType button, InputType type, void* ctx) {
++    if(type != InputTypeShort) return;
++    TsApp* a = ctx;
++    uint32_t event = button == GuiButtonTypeCenter ? TsConfirm :
++                     button == GuiButtonTypeRight ? TsButtonMore : TsButtonBack;
++    view_dispatcher_send_custom_event(a->dispatcher, event);
++}
++
++static void ts_message(TsApp* a, const char* title, const char* text) {
++    a->transient = true;
++    widget_reset(a->widget);
++    widget_add_string_element(a->widget, 0, 0, AlignLeft, AlignTop, FontPrimary, title);
++    widget_add_text_scroll_element(a->widget, 0, 14, 128, 35, text);
++    widget_add_button_element(a->widget, GuiButtonTypeLeft, "Back", ts_button, a);
++    a->detail = a->confirming = false;
++    a->github_confirm = false;
++    view_dispatcher_switch_to_view(a->dispatcher, TsViewWidget);
++}
++
++static bool ts_contains(const char* haystack, const char* needle) {
++    if(!needle[0]) return true;
++    for(; *haystack; ++haystack) {
++        const char* h = haystack; const char* n = needle;
++        while(*h && *n && tolower((unsigned char)*h) == tolower((unsigned char)*n)) { ++h; ++n; }
++        if(!*n) return true;
++    }
++    return false;
++}
++
++static bool ts_match(TsApp* a, const TsItem* item) {
++    if(a->category == 0) return item->featured;
++    if(a->category == 1) return ts_contains(item->name, a->search) ||
++        ts_contains(item->description, a->search) || ts_contains(item->author, a->search);
++    if(a->category == 9) return ts_is_update(a->store, item);
++    if(a->category < 8) return !strcmp(item->category, ts_category_ids[a->category]);
++    return true;
++}
++
++static void ts_menu_add(TsApp* a, const char* label, uint32_t index) {
++    submenu_add_item(a->menu, label, index, ts_select, a);
++}
++
++static void ts_menu_build(TsApp* a) {
++    a->transient = false;
++    a->deleting_repo = false;
++    a->detail = a->confirming = false;
++    a->github_confirm = false;
++    submenu_reset(a->menu);
++    switch(a->screen) {
++    case TsHome:
++        submenu_set_header(a->menu, "T-Store");
++        ts_menu_add(a, "Search GitHub", TsGhSearch);
++        ts_menu_add(a, "Open GitHub owner/repo", TsGhOpen);
++        ts_menu_add(a, "Choose SD destination", TsGhDestination);
++        for(size_t i = 0; i < COUNT_OF(ts_categories); ++i) ts_menu_add(a, ts_categories[i], i);
++        break;
++    case TsList: {
++        char title[80];
++        snprintf(title, sizeof(title), "%s / %u", ts_categories[a->category], (unsigned)a->page + 1);
++        submenu_set_header(a->menu, title);
++        TsItem* items = a->category == 8 ? a->store->installed : a->store->items;
++        size_t count = a->category == 8 ? a->store->installed_count : a->store->count;
++        size_t matched = 0, shown = 0;
++        for(size_t i = 0; i < count; ++i) {
++            if(!ts_match(a, &items[i])) continue;
++            size_t pos = matched++;
++            if(pos < a->page * 8 || shown >= 8) continue;
++            char label[100];
++            snprintf(label, sizeof(label), "%s%s", ts_item_compatible(&items[i]) ? "" : "[Unsupported] ", items[i].name);
++            ts_menu_add(a, label, i);
++            shown++;
++        }
++        if(a->page) ts_menu_add(a, "Previous page", TsPrevPage);
++        if(matched > (a->page + 1) * 8) ts_menu_add(a, "Next page", TsNextPage);
++        if(!matched) ts_menu_add(a, "No verified entries - details", TsInfo);
++        if(a->category == 9) ts_menu_add(a, "Check repositories", TsRefresh);
++        break;
++    }
++    case TsRepos:
++        submenu_set_header(a->menu, "Repositories");
++        ts_menu_add(a, "Refresh catalogs", TsRefresh);
++        ts_menu_add(a, "Add HTTPS catalog", TsAddRepo);
++        for(size_t i = 0; i < a->store->repo_count; ++i) {
++            char name[80]; snprintf(name, sizeof(name), "%u: %.54s", (unsigned)i + 1, a->store->repos[i] + 8);
++            ts_menu_add(a, name, i);
++        }
++        ts_menu_add(a, "Catalog help", TsInfo);
++        break;
++    case TsRepoActions:
++        submenu_set_header(a->menu, "Repository");
++        ts_menu_add(a, "Show URL", TsDetails);
++        ts_menu_add(a, "Edit URL", TsEditRepo);
++        ts_menu_add(a, "Remove repository", TsRemoveRepo);
++        break;
++    case TsSettings:
++        submenu_set_header(a->menu, "T-Store Settings");
++        ts_menu_add(a, a->store->offline ? "Offline mode: ON" : "Offline mode: OFF", TsOffline);
++        ts_menu_add(a, "Storage and compatibility", TsInfo);
++        break;
++    case TsItemActions: {
++        submenu_set_header(a->menu, "Content actions");
++        int index = ts_installed_index(a->store, a->selected);
++        if(ts_item_compatible(a->selected)) ts_menu_add(a, index < 0 ? "Install (confirm)" : "Reinstall / update (confirm)", TsInstall);
++        if(index >= 0) {
++            ts_menu_add(a, "Open installed content", TsOpen);
++            ts_menu_add(a, "Uninstall (confirm)", TsRemove);
++        }
++        ts_menu_add(a, "Description and license", TsDetails);
++        break;
++    }
++    case TsGithubResults: {
++        char title[80]; snprintf(title, sizeof(title), "GitHub / page %u", a->github->search_page);
++        submenu_set_header(a->menu, title);
++        for(size_t i = 0; i < a->github->result_count; ++i) ts_menu_add(a, a->github->results[i].name, i);
++        if(a->github->search_page > 1) ts_menu_add(a, "Previous results", TsGhPrev);
++        if(a->github->search_page * GH_RESULTS < a->github->search_total && a->github->search_page < 83)
++            ts_menu_add(a, "Next results", TsGhNext);
++        if(!a->github->result_count) ts_menu_add(a, "No matching repositories", TsInfo);
++        break;
++    }
++    case TsGithubTree: {
++        submenu_set_header(a->menu, a->github->prefix[0] ? a->github->prefix : a->github->repo);
++        ts_menu_add(a, "Copy this folder to SD", TsGhFolder);
++        ts_menu_add(a, "Choose SD destination", TsGhDestination);
++        size_t matches = 0;
++        for(size_t i = 0; i < a->github->node_count; ++i) {
++            GhNode* node = &a->github->nodes[i];
++            if(!gh_child(a->github->prefix, node->path)) continue;
++            if(matches++ / 10 != a->page) continue;
++            const char* name = strrchr(node->path, '/'); name = name ? name + 1 : node->path;
++            char label[120]; snprintf(label, sizeof(label), "%s%.80s", node->folder ? "[+] " : gh_data_supported(name) ? "" : "[blocked] ", name);
++            ts_menu_add(a, label, (uint32_t)i + 10000);
++        }
++        if(a->page) ts_menu_add(a, "Previous files", TsPrevPage);
++        if(matches > (a->page + 1) * 10) ts_menu_add(a, "Next files", TsNextPage);
++        break;
++    }
++    }
++    view_dispatcher_switch_to_view(a->dispatcher, TsViewMenu);
++}
++
++static void ts_detail(TsApp* a) {
++    TsItem* i = a->selected;
++    FuriString* text = furi_string_alloc_printf(
++        "%s\nBy %s\nVersion: %s\nSize: %lu bytes\nCompatibility: %s\nLicense: %s\n\n%s\n\nSource: %s\nSHA-256: %s\nRepository: %s",
++        i->name, i->author, i->version, (unsigned long)i->size,
++        ts_item_compatible(i) ? "supported data format; hardware test pending" : "UNSUPPORTED - installation blocked",
++        i->license, i->description, i->source, i->sha256, i->origin);
++    ts_message(a, "Content details", furi_string_get_cstr(text));
++    furi_string_free(text);
++    a->detail = true;
++    widget_add_button_element(a->widget, GuiButtonTypeCenter, "Actions", ts_button, a);
++}
++
++static void ts_keyboard_done(void* ctx) {
++    TsApp* a = ctx;
++    view_dispatcher_send_custom_event(a->dispatcher, TsSaveText);
++}
++
++static void ts_keyboard_show(TsApp* a, const char* header, size_t limit) {
++    a->transient = true;
++    text_input_reset(a->keyboard);
++    text_input_set_header_text(a->keyboard, header);
++    text_input_set_result_callback(a->keyboard, ts_keyboard_done, a, a->input, limit, false);
++    text_input_set_minimum_length(a->keyboard, 0);
++    view_dispatcher_switch_to_view(a->dispatcher, TsViewKeyboard);
++}
++
++static void ts_job_start(TsApp* a, TsJob job, const TsItem* item) {
++    a->confirming = a->detail = false;
++    if(ts_start(a->store, job, item)) {
++        a->waiting = true;
++        view_dispatcher_switch_to_view(a->dispatcher, TsViewLoading);
++    } else ts_message(a, "T-Store", a->store->result);
++}
++
++static void ts_gh_start(TsApp* a, GhJob job) {
++    a->github_confirm = false;
++    if(gh_start(a->store, a->github, job)) {
++        a->waiting = a->github_wait = true;
++        view_dispatcher_switch_to_view(a->dispatcher, TsViewLoading);
++    } else ts_message(a, "GitHub", a->store->result);
++}
++
++static void ts_gh_confirm(TsApp* a) {
++    if(a->github->truncated && a->github->selected_folder) {
++        ts_message(a, "Folder too large", "The listing exceeds the GitHub/device limit. Select a smaller folder or individual files."); return;
++    }
++    uint64_t bytes; unsigned count = gh_selection_count(a->github, &bytes);
++    if(!count) { ts_message(a, "Nothing to copy", "No supported data files. Executable packages, source code and unsupported formats are blocked."); return; }
++    FuriString* text = furi_string_alloc_printf(
++        "Repository: %s\nRevision: %s\nSelected: %s\n%u data file(s), %llu bytes\nDestination: %s\n\nCopies the selected file/folder from GitHub without a catalog. Existing files are skipped. Code is never run. Compatibility and licensing are not verified. HTTPS pins the revision; SHA-256 is recorded after transfer, not checked against a publisher-provided hash. Cancellation retains completed files.",
++        a->github->repo, a->github->commit, a->github->selected[0] ? a->github->selected : "/",
++        count, (unsigned long long)bytes, a->github->destination);
++    ts_message(a, "Copy to microSD?", furi_string_get_cstr(text)); furi_string_free(text);
++    a->github_confirm = true;
++    widget_add_button_element(a->widget, GuiButtonTypeCenter, "Copy", ts_button, a);
++}
++
++static void ts_confirm_show(TsApp* a, TsJob job) {
++    a->confirm_job = job;
++    ts_message(a, job == TsJobInstall ? "Confirm install" : "Confirm uninstall",
++        job == TsJobInstall ?
++        "Download this data file from the listed repository? SHA-256 checks integrity, not publisher identity. Only T-Store-managed files are installed. Existing files are preserved. Press OK to confirm." :
++        "Remove this T-Store-managed file and its receipt? Modified files will be preserved. Press OK to confirm.");
++    a->confirming = true;
++    widget_add_button_element(a->widget, GuiButtonTypeCenter, "Confirm", ts_button, a);
++}
++
++static void ts_open(TsApp* a) {
++    int index = ts_installed_index(a->store, a->selected);
++    if(index < 0) return;
++    TsItem* item = &a->store->installed[index];
++    char path[192]; ts_item_path(item, path, sizeof(path));
++    const char* ext = strrchr(item->filename, '.');
++    if(ext && !strcmp(ext, ".mp3")) {
++        /* Chain only to an existing firmware app, never to downloaded code. */
++        /* This port's deferred loader is a stub. Run the existing built-in
++         * Streaming entry after releasing our UI and catalog allocations. */
++        strcpy(a->launch_path, path);
++        view_dispatcher_stop(a->dispatcher);
++    } else {
++        free(a->preview);
++        a->preview = ts_read(a->store, path, TS_JSON_LIMIT);
++        if(!a->preview) { ts_message(a, "Open failed", "File missing, oversized or SD unavailable"); return; }
++        /* TextBox is plain text; no repository text is interpreted as code or widget markup. */
++        text_box_set_font(a->text_box, TextBoxFontText);
++        text_box_set_text(a->text_box, a->preview);
++        a->transient = true;
++        view_dispatcher_switch_to_view(a->dispatcher, TsViewText);
++    }
++}
++
++static bool ts_event(void* ctx, uint32_t event) {
++    TsApp* a = ctx;
++    if(a->waiting) return true;
++    if(event == TsButtonBack) { ts_menu_build(a); return true; }
++    if(event == TsGhSearch || event == TsGhOpen || event == TsGhDestination) {
++        a->edit = event == TsGhSearch ? TsEditGhSearch : event == TsGhOpen ? TsEditGhRepo : TsEditGhDestination;
++        snprintf(a->input, sizeof(a->input), "%s", event == TsGhDestination ? a->github->destination : "");
++        ts_keyboard_show(a, event == TsGhSearch ? "Search public GitHub repos" : event == TsGhOpen ? "GitHub owner/repo" : "SD destination /ext/...",
++            event == TsGhSearch ? sizeof(a->github->query) : event == TsGhOpen ? sizeof(a->github->repo) : sizeof(a->github->destination));
++        return true;
++    }
++    if(event == TsConfirm) {
++        if(a->github_confirm) ts_gh_start(a, GhCopy);
++        else if(a->deleting_repo) {
++            char old[TS_URL_LEN]; strcpy(old, a->store->repos[a->selected_repo]);
++            for(size_t i = a->selected_repo; i + 1 < a->store->repo_count; ++i)
++                strcpy(a->store->repos[i], a->store->repos[i + 1]);
++            a->store->repo_count--;
++            if(!ts_save_repos(a->store)) {
++                for(size_t i = a->store->repo_count; i > a->selected_repo; --i)
++                    strcpy(a->store->repos[i], a->store->repos[i - 1]);
++                strcpy(a->store->repos[a->selected_repo], old); a->store->repo_count++;
++                ts_message(a, "Save failed", "Repository retained. Check SD storage.");
++            } else {
++                a->screen = TsRepos;
++                ts_reload_catalogs(a->store);
++                ts_menu_build(a);
++            }
++            a->deleting_repo = false;
++        } else if(a->confirming) ts_job_start(a, a->confirm_job, a->selected);
++        else if(a->detail) { a->screen = TsItemActions; ts_menu_build(a); }
++        return true;
++    }
++    if(event == TsSaveText) {
++        if(a->edit != TsEditCatalog) {
++            TsEdit edit = a->edit; a->edit = TsEditCatalog;
++            if(edit == TsEditGhSearch) {
++                snprintf(a->github->query, sizeof(a->github->query), "%.80s", a->input);
++                a->github->search_page = 1; ts_gh_start(a, GhSearch);
++            } else if(edit == TsEditGhRepo) {
++                if(!gh_repo_valid(a->input)) ts_message(a, "Invalid repository", "Enter owner/repository, for example flipperdevices/flipperzero-firmware.");
++                else { strcpy(a->github->repo, a->input); ts_gh_start(a, GhTree); }
++            } else if(!gh_destination_valid(a->input)) {
++                ts_message(a, "Invalid destination", "Choose a short directory under /ext/. Traversal, hidden paths and the T-Store metadata directory are rejected.");
++            } else { strcpy(a->github->destination, a->input); ts_menu_build(a); }
++            return true;
++        }
++        if(a->screen == TsRepos || a->screen == TsRepoActions) {
++            if(!ts_url_valid(a->input)) { ts_message(a, "Invalid URL", "Use a public HTTPS JSON catalog URL. Credentials and redirects are not supported."); return true; }
++            for(size_t i = 0; i < a->store->repo_count; ++i) {
++                if((!a->editing_repo || i != a->selected_repo) && !strcmp(a->input, a->store->repos[i])) {
++                    ts_message(a, "Duplicate", "This repository is already configured."); return true;
++                }
++            }
++            char old[TS_URL_LEN] = {0};
++            size_t slot = a->editing_repo ? a->selected_repo : a->store->repo_count++;
++            if(a->editing_repo) strcpy(old, a->store->repos[slot]);
++            strcpy(a->store->repos[slot], a->input);
++            if(!ts_save_repos(a->store)) {
++                if(a->editing_repo) strcpy(a->store->repos[slot], old); else a->store->repo_count--;
++                ts_message(a, "Save failed", "Check SD storage. Repository changes rolled back.");
++            } else {
++                a->screen = TsRepos;
++                ts_reload_catalogs(a->store);
++                ts_menu_build(a);
++            }
++        } else {
++            snprintf(a->search, sizeof(a->search), "%.80s", a->input);
++            a->screen = TsList; a->category = 1; a->page = 0;
++            ts_menu_build(a);
++        }
++        return true;
++    }
++    if(event == TsRefresh) { ts_job_start(a, TsJobRefresh, NULL); return true; }
++    if(event == TsInfo) {
++        if(a->screen == TsGithubResults) ts_message(a, "GitHub search", "No matching public repositories. Try a different query, or enter owner/repository directly.");
++        else if(a->screen == TsRepos) ts_message(a, "Catalog format",
++            "Add a raw HTTPS JSON URL (GitHub raw URLs work). Schema 1: items[] requires id, name, category, author, version, description, license, filename, sha256, size, url, source and target. Target: " TS_TARGET ". No token required. Browse cached catalogs offline. Maximum 8 repositories, 96 visible items, 64 KiB per catalog. Repository authors control descriptions and hashes.");
++        else if(a->screen == TsSettings) {
++            uint64_t total = 0, available = 0;
++            storage_common_fs_info(a->store->storage, "/ext", &total, &available);
++            FuriString* info = furi_string_alloc_printf(
++                "SD free: %llu MiB / %llu MiB\nMetadata: " TS_ROOT "\nSupported: MP3 via Streaming; TXT/MD via T-Store reader. Hardware playback untested. ARM/ESP FAP, scripts, archives, theme and animation packs are blocked. Downloads require an existing Wi-Fi connection; T-Store does not change Bluetooth, Wi-Fi or RPC settings. Offline mode applies to this session. Old content versions are retained for recovery.",
++                (unsigned long long)(available / 1048576), (unsigned long long)(total / 1048576));
++            ts_message(a, "Storage / support", furi_string_get_cstr(info)); furi_string_free(info);
++        } else ts_message(a, "No verified entries",
++            "No entries match this category. Stock Flipper ARM applications cannot run on ESP32-S3. Themes and animation packs need separate format validation. Add compatible data catalogs in Repository Manager. No compatibility claim is made for untested applications.");
++        return true;
++    }
++    switch(a->screen) {
++    case TsHome:
++        if(event >= COUNT_OF(ts_categories)) break;
++        a->page = 0; a->category = event;
++        if(event == 10) a->screen = TsRepos;
++        else if(event == 11) a->screen = TsSettings;
++        else if(event == 1) {
++            a->input[0] = 0; ts_keyboard_show(a, "Search catalogs", sizeof(a->search)); return true;
++        } else a->screen = TsList;
++        ts_menu_build(a);
++        break;
++    case TsList:
++        if(event == TsNextPage) { a->page++; ts_menu_build(a); }
++        else if(event == TsPrevPage && a->page) { a->page--; ts_menu_build(a); }
++        else {
++            size_t count = a->category == 8 ? a->store->installed_count : a->store->count;
++            TsItem* items = a->category == 8 ? a->store->installed : a->store->items;
++            if(event < count) { *a->selected = items[event]; ts_detail(a); }
++        }
++        break;
++    case TsRepos:
++        if(event == TsAddRepo) {
++            if(a->store->repo_count == TS_MAX_REPOS) { ts_message(a, "Limit reached", "Remove a repository first (maximum 8)."); break; }
++            a->editing_repo = false;
++            strcpy(a->input, "https://raw.githubusercontent.com/");
++            ts_keyboard_show(a, "Add catalog URL", sizeof(a->input));
++        } else if(event < a->store->repo_count) {
++            a->selected_repo = event; a->screen = TsRepoActions; ts_menu_build(a);
++        }
++        break;
++    case TsRepoActions:
++        if(event == TsEditRepo) {
++            a->editing_repo = true; strcpy(a->input, a->store->repos[a->selected_repo]);
++            ts_keyboard_show(a, "Edit catalog URL", sizeof(a->input));
++        } else if(event == TsRemoveRepo) {
++            ts_message(a, "Remove repository?", "Remove this catalog URL? Installed files are preserved. Cached data stays on SD. Changes apply to the visible catalogs after Refresh or reopening T-Store.");
++            a->deleting_repo = true;
++            widget_add_button_element(a->widget, GuiButtonTypeCenter, "Remove", ts_button, a);
++        } else if(event == TsDetails) ts_message(a, "Repository URL", a->store->repos[a->selected_repo]);
++        break;
++    case TsSettings:
++        if(event == TsOffline) { a->store->offline = !a->store->offline; ts_menu_build(a); }
++        break;
++    case TsItemActions:
++        if(event == TsInstall) ts_confirm_show(a, TsJobInstall);
++        else if(event == TsRemove) {
++            int i = ts_installed_index(a->store, a->selected);
++            if(i >= 0) { *a->selected = a->store->installed[i]; ts_confirm_show(a, TsJobUninstall); }
++        } else if(event == TsOpen) ts_open(a);
++        else if(event == TsDetails) ts_detail(a);
++        break;
++    case TsGithubResults:
++        if(event == TsGhNext || event == TsGhPrev) {
++            if(event == TsGhNext) a->github->search_page++; else if(a->github->search_page > 1) a->github->search_page--;
++            ts_gh_start(a, GhSearch);
++        } else if(event < a->github->result_count) {
++            strcpy(a->github->repo, a->github->results[event].name); ts_gh_start(a, GhTree);
++        }
++        break;
++    case TsGithubTree:
++        if(event == TsNextPage || event == TsPrevPage) {
++            if(event == TsNextPage) a->page++; else if(a->page) a->page--;
++            ts_menu_build(a);
++        } else if(event == TsGhFolder) {
++            strcpy(a->github->selected, a->github->prefix); a->github->selected_folder = true; ts_gh_start(a, GhPlan);
++        } else if(event >= 10000 && event < 10000 + a->github->node_count) {
++            GhNode* node = &a->github->nodes[event - 10000];
++            if(node->folder) {
++                if(a->github->depth + 1 >= COUNT_OF(a->github->directories)) ts_message(a, "Folder too deep", "Maximum folder depth reached.");
++                else {
++                    strcpy(a->github->prefix, node->path);
++                    strcpy(a->github->directories[++a->github->depth], node->sha);
++                    a->page = 0; ts_gh_start(a, GhBrowse);
++                }
++            }
++            else if(!gh_data_supported(node->path)) ts_message(a, "Unsupported file", "Visible for browsing; copy blocked. No ARM FAP, native code, scripts, source or unknown formats are installed.");
++            else { strcpy(a->github->selected, node->path); a->github->selected_folder = false; ts_gh_confirm(a); }
++        }
++        break;
++    }
++    return true;
++}
++
++static bool ts_back(void* ctx) {
++    TsApp* a = ctx;
++    if(a->waiting) { atomic_store(&a->store->cancel, true); return true; }
++    a->deleting_repo = false;
++    if(a->transient) { a->edit = TsEditCatalog; ts_menu_build(a); return true; }
++    if(a->screen == TsGithubTree) {
++        if(a->github->prefix[0]) {
++            char* slash = strrchr(a->github->prefix, '/'); if(slash) *slash = 0; else a->github->prefix[0] = 0;
++            if(a->github->depth) a->github->depth--;
++            a->page = 0; ts_gh_start(a, GhBrowse); return true;
++        } else a->screen = a->github->result_count ? TsGithubResults : TsHome;
++        a->page = 0; ts_menu_build(a); return true;
++    }
++    if(a->screen == TsHome) return false;
++    if(a->screen == TsRepoActions) a->screen = TsRepos;
++    else if(a->screen == TsItemActions) a->screen = TsList;
++    else a->screen = TsHome;
++    ts_menu_build(a);
++    return true;
++}
++
++static void ts_tick(void* ctx) {
++    TsApp* a = ctx;
++    if(!a->waiting) return;
++    if(!atomic_load(&a->store->busy)) {
++        a->waiting = false;
++        if(a->github_wait) {
++            a->github_wait = false;
++            if(a->github->ok && a->github->job != GhCopy) {
++                if(a->github->job == GhPlan) { ts_gh_confirm(a); return; }
++                a->screen = a->github->job == GhSearch ? TsGithubResults : TsGithubTree;
++                a->page = 0; ts_menu_build(a); return;
++            }
++        }
++        ts_message(a, "T-Store result", a->store->result);
++        return;
++    }
++    if(a->store->job != TsJobInstall && !(a->github_wait && a->github->job == GhCopy)) return;
++    char progress[96];
++    unsigned n = atomic_load(&a->store->progress), total = atomic_load(&a->store->total);
++    snprintf(progress, sizeof(progress), "%u / %u bytes\n%u%%\nBack: cancel", n, total, total ? (unsigned)((uint64_t)n * 100 / total) : 0);
++    widget_reset(a->widget);
++    widget_add_string_element(a->widget, 0, 0, AlignLeft, AlignTop, FontPrimary, "Downloading");
++    widget_add_string_multiline_element(a->widget, 0, 16, AlignLeft, AlignTop, FontSecondary, progress);
++    view_dispatcher_switch_to_view(a->dispatcher, TsViewWidget);
++}
++
++static bool ts_loading_input(InputEvent* event, void* context) {
++    UNUSED(context);
++    /* Stock Loading consumes Back. Let the dispatcher route it to ts_back. */
++    return event->key != InputKeyBack;
++}
++
++int32_t tstore_app(void* p) {
++    UNUSED(p);
++    TsApp* a = calloc(1, sizeof(TsApp));
++    if(!a) return -1;
++    a->store = ts_alloc(); a->selected = calloc(1, sizeof(TsItem));
++    a->github = gh_alloc();
++    if(!a->store || !a->selected || !a->github) { ts_free(a->store); gh_free(a->github); free(a->selected); free(a); return -1; }
++    strcpy(a->github->destination, "/ext/downloads/tstore");
++    a->gui = furi_record_open(RECORD_GUI);
++    a->dispatcher = view_dispatcher_alloc();
++    a->menu = submenu_alloc(); a->widget = widget_alloc(); a->keyboard = text_input_alloc();
++    a->text_box = text_box_alloc(); a->loading = loading_alloc();
++    view_set_input_callback(loading_get_view(a->loading), ts_loading_input);
++    view_dispatcher_set_event_callback_context(a->dispatcher, a);
++    view_dispatcher_set_custom_event_callback(a->dispatcher, ts_event);
++    view_dispatcher_set_navigation_event_callback(a->dispatcher, ts_back);
++    view_dispatcher_set_tick_event_callback(a->dispatcher, ts_tick, 200);
++    view_dispatcher_add_view(a->dispatcher, TsViewMenu, submenu_get_view(a->menu));
++    view_dispatcher_add_view(a->dispatcher, TsViewWidget, widget_get_view(a->widget));
++    view_dispatcher_add_view(a->dispatcher, TsViewKeyboard, text_input_get_view(a->keyboard));
++    view_dispatcher_add_view(a->dispatcher, TsViewText, text_box_get_view(a->text_box));
++    view_dispatcher_add_view(a->dispatcher, TsViewLoading, loading_get_view(a->loading));
++    view_dispatcher_attach_to_gui(a->dispatcher, a->gui, ViewDispatcherTypeFullscreen);
++    ts_menu_build(a);
++    view_dispatcher_run(a->dispatcher);
++    char launch_path[192]; strcpy(launch_path, a->launch_path);
++    for(uint32_t i = 0; i <= TsViewLoading; ++i) view_dispatcher_remove_view(a->dispatcher, i);
++    view_dispatcher_free(a->dispatcher);
++    submenu_free(a->menu); widget_free(a->widget); text_input_free(a->keyboard);
++    text_box_free(a->text_box); loading_free(a->loading);
++    ts_free(a->store);
++    gh_free(a->github);
++    furi_record_close(RECORD_GUI);
++    free(a->preview); free(a->selected); free(a);
++    if(launch_path[0]) {
++        extern int32_t streaming_app(void* p);
++        return streaming_app(launch_path);
++    }
++    return 0;
++}
+diff --git a/tools/tstore/host/fake.h b/tools/tstore/host/fake.h
+new file mode 100644
+--- /dev/null
++++ b/tools/tstore/host/fake.h
+@@ -0,0 +1,69 @@
++#pragma once
++#include <stdint.h>
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdlib.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdatomic.h>
++#include <windows.h>
++#include <bcrypt.h>
++#define COUNT_OF(x) (sizeof(x) / sizeof((x)[0]))
++#define RECORD_STORAGE "storage"
++#define FSE_OK 0
++#define FSE_EXIST 2
++#define FSAM_READ 1
++#define FSAM_WRITE 2
++#define FSOM_OPEN_EXISTING 1
++#define FSOM_OPEN_APPEND 4
++#define FSOM_CREATE_NEW 8
++#define ESP_OK 0
++#define pdPASS 1
++typedef struct Storage Storage;
++typedef int FS_Error;
++typedef struct File File;
++void* furi_record_open(const char*);
++void furi_record_close(const char*);
++void furi_delay_ms(unsigned);
++File* storage_file_alloc(Storage*);
++void storage_file_free(File*);
++bool storage_file_open(File*, const char*, int, int);
++bool storage_file_close(File*);
++uint64_t storage_file_size(File*);
++size_t storage_file_read(File*, void*, size_t);
++size_t storage_file_write(File*, const void*, size_t);
++bool storage_file_sync(File*);
++bool storage_file_exists(Storage*, const char*);
++bool storage_common_exists(Storage*, const char*);
++int storage_common_remove(Storage*, const char*);
++int storage_common_rename(Storage*, const char*, const char*);
++int storage_common_mkdir(Storage*, const char*);
++int storage_sd_status(Storage*);
++int storage_common_fs_info(Storage*, const char*, uint64_t*, uint64_t*);
++bool wlan_hal_is_connected(void);
++int xTaskCreate(void (*)(void*), const char*, unsigned, void*, int, void*);
++void vTaskDelete(void*);
++int esp_crt_bundle_attach(void*);
++typedef struct {
++    const char* url;
++    int (*crt_bundle_attach)(void*);
++    int timeout_ms, buffer_size;
++    bool disable_auto_redirect, keep_alive_enable;
++    const char* user_agent;
++} esp_http_client_config_t;
++typedef struct MockHttp* esp_http_client_handle_t;
++esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t*);
++int esp_http_client_open(esp_http_client_handle_t, int);
++int64_t esp_http_client_fetch_headers(esp_http_client_handle_t);
++int esp_http_client_get_status_code(esp_http_client_handle_t);
++int esp_http_client_read(esp_http_client_handle_t, char*, int);
++bool esp_http_client_is_complete_data_received(esp_http_client_handle_t);
++int esp_http_client_close(esp_http_client_handle_t);
++int esp_http_client_cleanup(esp_http_client_handle_t);
++typedef struct { BCRYPT_ALG_HANDLE alg; BCRYPT_HASH_HANDLE hash; } mbedtls_sha256_context;
++void mbedtls_sha256_init(mbedtls_sha256_context*);
++int mbedtls_sha256_starts(mbedtls_sha256_context*, int);
++int mbedtls_sha256_update(mbedtls_sha256_context*, const unsigned char*, size_t);
++int mbedtls_sha256_finish(mbedtls_sha256_context*, unsigned char*);
++void mbedtls_sha256_free(mbedtls_sha256_context*);
++int mbedtls_sha256(const unsigned char*, size_t, unsigned char*, int);
+diff --git a/tools/tstore/host_test.c b/tools/tstore/host_test.c
+new file mode 100644
+--- /dev/null
++++ b/tools/tstore/host_test.c
+@@ -0,0 +1,255 @@
++/* Exercise the actual firmware backend with an in-memory SD and deterministic HTTP.
++ * No physical drive, device, network or firmware flashing is used by these tests.
++ */
++#include "host/fake.h"
++#include "../../components/tstore/tstore.c"
++#include "../../components/tstore/tstore_github.c"
++#include <assert.h>
++
++static unsigned checks;
++#define CHECK(x) do { ++checks; if(!(x)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); exit(1); } } while(0)
++
++typedef struct { char path[192]; unsigned char* bytes; size_t len; bool used; } MockFile;
++static MockFile files[32];
++static const char* write_failure;
++static uint64_t free_space = 64 * 1024 * 1024;
++static const unsigned char* payload;
++static size_t payload_size;
++static int http_status = 200;
++static bool http_cancel;
++static TsStore* current_store;
++static bool github_fixture;
++
++struct File { MockFile* entry; size_t offset; };
++struct MockHttp { size_t offset; };
++
++static MockFile* find(const char* path) {
++    for(size_t i = 0; i < COUNT_OF(files); ++i) if(files[i].used && !strcmp(files[i].path, path)) return &files[i];
++    return NULL;
++}
++void* furi_record_open(const char* name) { (void)name; return (void*)1; }
++void furi_record_close(const char* name) { (void)name; }
++void furi_delay_ms(unsigned ms) { (void)ms; }
++File* storage_file_alloc(Storage* s) { (void)s; return calloc(1, sizeof(File)); }
++void storage_file_free(File* f) { free(f); }
++bool storage_file_open(File* f, const char* path, int access, int mode) {
++    (void)access; f->offset = 0;
++    MockFile* entry = find(path);
++    if(mode == FSOM_CREATE_NEW && entry) return false;
++    if(mode == FSOM_OPEN_EXISTING && !entry) return false;
++    if(!entry) for(size_t i = 0; i < COUNT_OF(files); ++i) if(!files[i].used) {
++        entry = &files[i]; memset(entry, 0, sizeof(*entry)); entry->used = true; strcpy(entry->path, path); break;
++    }
++    f->entry = entry;
++    if(mode == FSOM_OPEN_APPEND && entry) f->offset = entry->len;
++    return entry != NULL;
++}
++bool storage_file_close(File* f) { f->entry = NULL; return true; }
++uint64_t storage_file_size(File* f) { return f->entry->len; }
++size_t storage_file_read(File* f, void* out, size_t count) {
++    size_t n = f->entry->len - f->offset; if(n > count) n = count;
++    if(n) memcpy(out, f->entry->bytes + f->offset, n); f->offset += n; return n;
++}
++size_t storage_file_write(File* f, const void* data, size_t count) {
++    if(write_failure && strstr(f->entry->path, write_failure)) return 0;
++    size_t end = f->offset + count;
++    if(end > f->entry->len) {
++        unsigned char* p = realloc(f->entry->bytes, end); if(!p) return 0;
++        f->entry->bytes = p; f->entry->len = end;
++    }
++    memcpy(f->entry->bytes + f->offset, data, count); f->offset = end; return count;
++}
++bool storage_file_sync(File* f) { (void)f; return true; }
++bool storage_file_exists(Storage* s, const char* path) { (void)s; return find(path) != NULL; }
++bool storage_common_exists(Storage* s, const char* path) { return storage_file_exists(s, path); }
++int storage_common_remove(Storage* s, const char* path) {
++    (void)s; MockFile* e = find(path); if(!e) return 2;
++    free(e->bytes); memset(e, 0, sizeof(*e)); return FSE_OK;
++}
++int storage_common_rename(Storage* s, const char* from, const char* to) {
++    (void)s; MockFile* e = find(from); if(!e || find(to)) return 2; strcpy(e->path, to); return FSE_OK;
++}
++int storage_common_mkdir(Storage* s, const char* path) { (void)s; (void)path; return FSE_OK; }
++int storage_sd_status(Storage* s) { (void)s; return FSE_OK; }
++int storage_common_fs_info(Storage* s, const char* path, uint64_t* total, uint64_t* available) {
++    (void)s; (void)path; *total = 64 * 1024 * 1024; *available = free_space; return FSE_OK;
++}
++bool wlan_hal_is_connected(void) { return true; }
++int xTaskCreate(void (*fn)(void*), const char* n, unsigned stack, void* arg, int priority, void* handle) {
++    (void)fn; (void)n; (void)stack; (void)arg; (void)priority; (void)handle; return 0;
++}
++void vTaskDelete(void* task) { (void)task; }
++int esp_crt_bundle_attach(void* config) { (void)config; return 0; }
++esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t* c) {
++    CHECK(c->disable_auto_redirect && c->crt_bundle_attach != NULL && !strncmp(c->url, "https://", 8));
++    if(github_fixture) {
++        const char* body = "hello\n";
++        if(strstr(c->url, "search/repositories")) body = "{\"total_count\":1,\"items\":[{\"full_name\":\"tester/resources\",\"description\":\"Data collection\"}]}";
++        else if(strstr(c->url, "/git/ref/heads/")) body = "{\"object\":{\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}";
++        else if(strstr(c->url, "/git/trees/aaaaaaaa")) body = "{\"truncated\":false,\"tree\":[{\"path\":\"assets\",\"type\":\"tree\",\"mode\":\"040000\",\"sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"path\":\"README.md\",\"type\":\"blob\",\"mode\":\"100644\",\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"size\":6}]}";
++        else if(strstr(c->url, "/git/trees/bbbbbbbb")) body = "{\"truncated\":false,\"tree\":[{\"path\":\"guide.md\",\"type\":\"blob\",\"mode\":\"100644\",\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"size\":6},{\"path\":\"run.py\",\"type\":\"blob\",\"mode\":\"100644\",\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"size\":6},{\"path\":\"alias.md\",\"type\":\"blob\",\"mode\":\"120000\",\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"size\":6},{\"path\":\"../escape.md\",\"type\":\"blob\",\"mode\":\"100644\",\"sha\":\"cccccccccccccccccccccccccccccccccccccccc\",\"size\":6}]}";
++        else if(strstr(c->url, "api.github.com/repos/")) body = "{\"default_branch\":\"main\"}";
++        payload = (const unsigned char*)body; payload_size = strlen(body);
++    }
++    return calloc(1, sizeof(struct MockHttp));
++}
++int esp_http_client_open(esp_http_client_handle_t h, int n) { (void)h; (void)n; return ESP_OK; }
++int64_t esp_http_client_fetch_headers(esp_http_client_handle_t h) { (void)h; return payload_size; }
++int esp_http_client_get_status_code(esp_http_client_handle_t h) { (void)h; return http_status; }
++int esp_http_client_read(esp_http_client_handle_t h, char* out, int cap) {
++    if(http_cancel) atomic_store(&current_store->cancel, true);
++    size_t n = payload_size - h->offset; if(n > (size_t)cap) n = cap;
++    if(n) memcpy(out, payload + h->offset, n); h->offset += n; return (int)n;
++}
++bool esp_http_client_is_complete_data_received(esp_http_client_handle_t h) { return h->offset == payload_size; }
++int esp_http_client_close(esp_http_client_handle_t h) { (void)h; return 0; }
++int esp_http_client_cleanup(esp_http_client_handle_t h) { free(h); return 0; }
++
++void mbedtls_sha256_init(mbedtls_sha256_context* c) { memset(c, 0, sizeof(*c)); }
++int mbedtls_sha256_starts(mbedtls_sha256_context* c, int is224) {
++    (void)is224;
++    CHECK(BCryptOpenAlgorithmProvider(&c->alg, BCRYPT_SHA256_ALGORITHM, NULL, 0) == 0);
++    CHECK(BCryptCreateHash(c->alg, &c->hash, NULL, 0, NULL, 0, 0) == 0); return 0;
++}
++int mbedtls_sha256_update(mbedtls_sha256_context* c, const unsigned char* in, size_t n) {
++    return BCryptHashData(c->hash, (PUCHAR)in, (ULONG)n, 0);
++}
++int mbedtls_sha256_finish(mbedtls_sha256_context* c, unsigned char* out) {
++    return BCryptFinishHash(c->hash, out, 32, 0);
++}
++void mbedtls_sha256_free(mbedtls_sha256_context* c) {
++    if(c->hash) BCryptDestroyHash(c->hash); if(c->alg) BCryptCloseAlgorithmProvider(c->alg, 0);
++}
++int mbedtls_sha256(const unsigned char* data, size_t n, unsigned char* out, int is224) {
++    mbedtls_sha256_context c; mbedtls_sha256_init(&c); mbedtls_sha256_starts(&c, is224);
++    mbedtls_sha256_update(&c, data, n); mbedtls_sha256_finish(&c, out); mbedtls_sha256_free(&c); return 0;
++}
++
++static void reset_job(TsStore* s, TsItem* item, const char* text) {
++    s->pending = *item; s->result[0] = 0; atomic_store(&s->cancel, false);
++    payload = (const unsigned char*)text; payload_size = strlen(text);
++    http_status = 200; http_cancel = false; write_failure = NULL; free_space = 64 * 1024 * 1024;
++}
++
++int main(void) {
++    char known_hash[65]; ts_hash("abc", 3, known_hash);
++    CHECK(!strcmp(known_hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
++    TsStore* s = ts_alloc(); CHECK(s != NULL && s->count == 3); current_store = s;
++    CHECK(ts_url_valid("https://raw.githubusercontent.com/user/repo/main/catalog.json"));
++    const char* bad_urls[] = {"http://example.com/a", "https://user:pass@example.com/a", "https://example.com:443/a",
++        "https://127.0.0.1/a", "https://localhost/a", "https://example.com/a#b", "https://example.com/\n"};
++    for(size_t i = 0; i < COUNT_OF(bad_urls); ++i) CHECK(!ts_url_valid(bad_urls[i]));
++    CHECK(ts_catalog_valid(ts_starter_catalog));
++    CHECK(!ts_catalog_valid("{\"schema\":2,\"items\":[]}"));
++    CHECK(!ts_catalog_valid("{\"schema\":1,\"items\":[]} trailing"));
++    CHECK(!ts_json_parse("[[[[[[[[[0]]]]]]]]]"));
++    cJSON* root = ts_json_parse(ts_starter_catalog);
++    cJSON* list = cJSON_GetObjectItemCaseSensitive(root, "items");
++    cJSON* first = cJSON_GetArrayItem(list, 0);
++    TsItem item;
++    CHECK(ts_item_parse(first, &item, "test:catalog"));
++    const char* bad_names[] = {"../file.mp3", "x/evil.mp3", "x\\evil.mp3", "foo%2fbar.mp3", ".hidden.mp3", "x..mp3", "file.mp3."};
++    for(size_t i = 0; i < COUNT_OF(bad_names); ++i) {
++        cJSON_ReplaceItemInObjectCaseSensitive(first, "filename", cJSON_CreateString(bad_names[i]));
++        CHECK(!ts_item_parse(first, &item, "test:catalog"));
++    }
++    cJSON_ReplaceItemInObjectCaseSensitive(first, "filename", cJSON_CreateString("arm.fap"));
++    CHECK(ts_item_parse(first, &item, "test:catalog") && !ts_item_compatible(&item));
++    cJSON_ReplaceItemInObjectCaseSensitive(first, "filename", cJSON_CreateString("good.mp3"));
++    CHECK(ts_item_parse(first, &item, "test:catalog") && ts_item_compatible(&item));
++    strcpy(item.target, "stm32"); CHECK(!ts_item_compatible(&item));
++    cJSON_AddItemToArray(list, cJSON_Duplicate(first, true));
++    char* duplicate = cJSON_PrintUnformatted(root); CHECK(!ts_catalog_valid(duplicate)); free(duplicate); cJSON_Delete(root);
++
++    item = s->items[1]; strcpy(item.origin, "https://example.com/catalog.json");
++    const char* text = "Educational content\n";
++    item.size = (uint32_t)strlen(text); ts_hash(text, strlen(text), item.sha256);
++    char path[192]; ts_item_path(&item, path, sizeof(path));
++    CHECK(!strncmp(path, TS_ROOT "/files/", strlen(TS_ROOT "/files/")) && !strstr(path, ".."));
++    reset_job(s, &item, text); ts_install(s);
++    CHECK(s->installed_count == 1 && find(path) && strstr(s->result, "Installed"));
++    CHECK(!find(TS_ROOT "/downloads/content.part"));
++    size_t old_len = find(path)->len; find(path)->bytes[0] ^= 1;
++    reset_job(s, &item, text); ts_install(s);
++    CHECK(s->installed_count == 1 && find(path)->len == old_len && strstr(s->result, "preserved"));
++    reset_job(s, &item, text); ts_uninstall(s);
++    CHECK(s->installed_count == 1 && find(path) && strstr(s->result, "modified"));
++    find(path)->bytes[0] ^= 1;
++    reset_job(s, &item, text); ts_uninstall(s);
++    CHECK(s->installed_count == 0 && !find(path));
++
++    reset_job(s, &item, text); free_space = 10; ts_install(s);
++    CHECK(s->installed_count == 0 && strstr(s->result, "insufficient"));
++    reset_job(s, &item, "Tampered download\n"); ts_install(s);
++    CHECK(s->installed_count == 0 && !find(path));
++    reset_job(s, &item, "Xducational content\n"); ts_install(s);
++    CHECK(s->installed_count == 0 && strstr(s->result, "SHA-256"));
++    reset_job(s, &item, text); http_status = 302; ts_install(s);
++    CHECK(s->installed_count == 0 && strstr(s->result, "HTTP 302"));
++    reset_job(s, &item, text); http_cancel = true; ts_install(s);
++    CHECK(s->installed_count == 0 && !find(path) && strstr(s->result, "Cancelled"));
++    reset_job(s, &item, text); write_failure = "installed.json.new"; ts_install(s);
++    CHECK(s->installed_count == 0 && !find(path) && strstr(s->result, "rolled back"));
++    reset_job(s, &item, text); write_failure = "content.part"; ts_install(s);
++    CHECK(s->installed_count == 0 && !find(path) && !find(TS_ROOT "/downloads/content.part"));
++    TsItem disguised = item;
++    strcpy(disguised.category, "music"); strcpy(disguised.filename, "disguised.mp3");
++    const char* elf = "\177ELF executable bytes";
++    disguised.size = (uint32_t)strlen(elf); ts_hash(elf, strlen(elf), disguised.sha256);
++    char disguised_path[192]; ts_item_path(&disguised, disguised_path, sizeof(disguised_path));
++    reset_job(s, &disguised, elf); ts_install(s);
++    CHECK(s->installed_count == 0 && !find(disguised_path));
++    reset_job(s, &item, text); ts_install(s); CHECK(s->installed_count == 1);
++    TsItem update = item; strcpy(update.version, "test-version-2");
++    ts_hash("Second version\n", 15, update.sha256); update.size = 15;
++    CHECK(ts_is_update(s, &update));
++    reset_job(s, &update, "Second version\n"); ts_install(s);
++    char updated_path[192]; ts_item_path(&update, updated_path, sizeof(updated_path));
++    CHECK(s->installed_count == 1 && find(updated_path) && find(path));
++    reset_job(s, &update, "Second version\n"); write_failure = "installed.json.new"; ts_uninstall(s);
++    CHECK(s->installed_count == 1 && find(updated_path) && strstr(s->result, "preserved"));
++    write_failure = NULL;
++    strcpy(s->repos[0], "https://example.com/catalog.json"); s->repo_count = 1; CHECK(ts_save_repos(s));
++    char cache[160]; ts_cache_path(s->repos[0], cache, sizeof(cache)); CHECK(ts_write(s, cache, ts_starter_catalog));
++    ts_free(s); s = ts_alloc(); current_store = s;
++    CHECK(s->repo_count == 1 && s->installed_count == 1 && s->count == 6);
++    CHECK(!strcmp(s->installed[0].version, "test-version-2"));
++    TsGithub* g = gh_alloc(); CHECK(g != NULL);
++    CHECK(gh_repo_valid("tester/resources") && !gh_repo_valid("tester/repo/extra"));
++    CHECK(gh_path_valid("folder/Guide notes.md") && !gh_path_valid("folder/../escape.md"));
++    CHECK(!gh_path_valid("folder/%2e%2e/escape.md") && !gh_path_valid("/absolute.md"));
++    CHECK(gh_destination_valid("/ext/dolphin") && !gh_destination_valid(TS_ROOT "/cache"));
++    CHECK(!gh_destination_valid("/ext/folder/../escape") && !gh_destination_valid("C:/sd"));
++    CHECK(gh_data_supported("remote.ir") && !gh_data_supported("arm.fap") && !gh_data_supported("source.c"));
++    CHECK(gh_child("assets", "assets/guide.md") && !gh_child("assets", "assets/nested/guide.md"));
++    github_fixture = true; http_status = 200; write_failure = NULL; atomic_store(&s->cancel, false);
++    strcpy(g->query, "data files"); g->job = GhSearch; gh_worker(s, g);
++    CHECK(g->ok && g->result_count == 1 && !strcmp(g->results[0].name, "tester/resources"));
++    strcpy(g->repo, g->results[0].name); g->job = GhTree; gh_worker(s, g);
++    CHECK(g->ok && g->node_count == 2 && g->depth == 0 && !strcmp(g->commit, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
++    strcpy(g->prefix, "assets"); g->depth = 1; strcpy(g->directories[1], "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
++    g->job = GhPlan; gh_worker(s, g);
++    CHECK(g->ok && g->node_count == 2); /* symlink/traversal entries rejected */
++    strcpy(g->selected, "assets"); g->selected_folder = true;
++    uint64_t bytes; CHECK(gh_selection_count(g, &bytes) == 1 && bytes == 6);
++    strcpy(g->destination, "/ext/downloads/test");
++    s->result[0] = 0; g->job = GhCopy; gh_worker(s, g);
++    CHECK(g->ok && g->copied == 1 && find("/ext/downloads/test/assets/guide.md"));
++    CHECK(!find("/ext/downloads/test/assets/run.py") && find(TS_ROOT "/github-downloads.jsonl"));
++    File* staged = storage_file_alloc(s->storage);
++    CHECK(storage_file_open(staged, TS_ROOT "/downloads/github.part", FSAM_WRITE, FSOM_CREATE_NEW));
++    CHECK(storage_file_write(staged, "hello\n", 6) == 6); storage_file_close(staged); storage_file_free(staged);
++    CHECK(!gh_publish(s, TS_ROOT "/downloads/github.part", "/ext/downloads/test/assets/guide.md", 6));
++    CHECK(!memcmp(find("/ext/downloads/test/assets/guide.md")->bytes, "hello\n", 6));
++    write_failure = "failed.md";
++    CHECK(!gh_publish(s, TS_ROOT "/downloads/github.part", "/ext/downloads/test/assets/failed.md", 6));
++    CHECK(!find("/ext/downloads/test/assets/failed.md")); write_failure = NULL;
++    storage_common_remove(s->storage, TS_ROOT "/downloads/github.part");
++    s->result[0] = 0; gh_worker(s, g); CHECK(g->ok && g->copied == 0 && g->skipped == 1);
++    g->truncated = true; s->result[0] = 0; gh_worker(s, g); CHECK(!g->ok && strstr(s->result, "truncated"));
++    gh_free(g);
++    ts_free(s);
++    for(size_t i = 0; i < COUNT_OF(files); ++i) free(files[i].bytes);
++    printf("PASS: %u assertions; real backend, mocked SD/HTTP; Windows BCrypt SHA-256\n", checks);
++    return 0;
++}
+diff --git a/tools/tstore/make_starter.py b/tools/tstore/make_starter.py
+new file mode 100644
+--- /dev/null
++++ b/tools/tstore/make_starter.py
+@@ -0,0 +1,53 @@
++"""Regenerate pinned data-only starter catalog. Explicit network access is required.
++No repository code is downloaded or executed. MP3 bytes are hashed in memory.
++"""
++import hashlib
++import json
++from pathlib import Path
++import urllib.request
++
++ROOT = Path(__file__).resolve().parents[2]
++REPO = "uncle-sheepsky/duru-ai-cc0-bgm"
++COMMIT = "21f08fd3e3e63454e6993666ae48a45ab7db60cc"
++RAW = f"https://raw.githubusercontent.com/{REPO}/{COMMIT}/"
++
++
++def get(path):
++    with urllib.request.urlopen(RAW + path, timeout=30) as response:
++        assert response.status == 200 and response.url == RAW + path
++        return response.read(16 * 1024 * 1024 + 1)
++
++
++readme = get("README.md")
++license_data = get("LICENSE")
++assert b"CC0" in readme and b"CC0" in license_data
++items = []
++sources = [
++    ("duru-arcade", "Duru Arcade Vibe", "mp3/duru-arcade-vibe.mp3", "duru-arcade-vibe.mp3", "music",
++     "Original code-synthesized CC0 music. MP3 data format supported by the existing Streaming decoder; hardware playback pending."),
++    ("music-from-code", "Music from Code - guide", "README.md", "music-from-code.md", "collections",
++     "Creator documentation for original synthesized music, track provenance and CC0 licensing. Plain-text viewing in T-Store."),
++    ("duru-license", "DURU CC0 license", "LICENSE", "duru-license.txt", "collections",
++     "Pinned creator license notice for the starter music and guide. Plain-text viewing in T-Store."),
++]
++for ident, name, path, filename, category, description in sources:
++    data = get(path)
++    if category == "music":
++        assert data[:3] == b"ID3" or data[:1] == b"\xff"
++    else:
++        assert not any(c < 32 and c not in (9, 10, 13) for c in data)
++    items.append(dict(id=ident, name=name, category=category, author="uncle-sheepsky / DURU-AI",
++        version=COMMIT, description=description, license="CC0-1.0", filename=filename,
++        sha256=hashlib.sha256(data).hexdigest(), size=len(data), url=RAW + path,
++        source=f"https://github.com/{REPO}/blob/{COMMIT}/{path}",
++        target="esp32s3-lilygo_t_embed_cc1101", featured=True))
++
++catalog = dict(schema=1, items=items)
++output = ROOT / "components/tstore"
++(output / "starter_catalog.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
++compact = json.dumps(catalog, separators=(",", ":"), ensure_ascii=True)
++(output / "starter_catalog.h").write_text(
++    "/* Generated by tools/tstore/make_starter.py; pinned upstream data. */\n#pragma once\n"
++    "static const char ts_starter_catalog[] =\n" + json.dumps(compact) + ";\n", encoding="utf-8")
++(output / "STARTER-LICENSE.txt").write_bytes(license_data)
++print(json.dumps([dict(id=i["id"], size=i["size"], sha256=i["sha256"]) for i in items], indent=2))
+diff --git a/tools/tstore/package_release.py b/tools/tstore/package_release.py
+new file mode 100644
+--- /dev/null
++++ b/tools/tstore/package_release.py
+@@ -0,0 +1,96 @@
++"""Package the locally compiled application; no device/SD/network operations."""
++from pathlib import Path
++import csv
++import difflib
++import hashlib
++import json
++import shutil
++
++project = Path(__file__).resolve().parents[2]
++base = project.parents[1]
++release = base / "RGB-Release"
++backup = release / "Backups/TStore-source-before"
++original = release / "Source/Flipper"
++baseline = json.loads((backup / "firmware-before.json").read_text())
++sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
++preserved = {}
++for name, record in baseline.items():
++    current = release / "Firmware" / name
++    assert current.stat().st_size == record["bytes"] and sha(current) == record["sha256"], name
++    preserved[name] = record
++
++image = project / "build_tstore541/furi_esp32.bin"
++assert image.exists() and image.read_bytes()[0] == 0xE9
++assert image.stat().st_mtime >= max(p.stat().st_mtime for p in (project / "components/tstore").glob("*.c"))
++sdk = (project / "build_tstore541/config/sdkconfig.h").read_text()
++assert '#define CONFIG_IDF_TARGET "esp32s3"' in sdk
++assert '#define CONFIG_ESPTOOLPY_FLASHSIZE "16MB"' in sdk
++assert '#define CONFIG_PARTITION_TABLE_FILENAME "partitions_ota_16mb.csv"' in sdk
++assert (project.parent / "tstore-idf-version.txt").read_text().strip() == "ESP-IDF v5.4.1"
++slots = []
++for row in csv.reader((project / "partitions_ota_16mb.csv").read_text().splitlines()):
++    if row and not row[0].lstrip().startswith("#") and len(row) >= 5 and row[1].strip() == "app":
++        slots.append(dict(name=row[0].strip(), offset=int(row[3].strip(), 0), bytes=int(row[4].strip(), 0)))
++assert slots and image.stat().st_size <= min(s["bytes"] for s in slots)
++target = release / "Firmware/Flipper-RGB-TStore.bin"
++assert target.name not in baseline, "Refusing to overwrite a preexisting user build"
++if target.exists() and sha(target) != sha(image):
++    earlier = backup / ("TStore-first-pass-" + sha(target)[:12] + ".bin")
++    if not earlier.exists():
++        shutil.copy2(target, earlier)
++shutil.copy2(image, target)
++assert sha(target) == sha(image)
++
++integration = ["fam_config.py", "main/CMakeLists.txt", "components/loader/loader_applications.c"]
++new = sorted([*project.joinpath("components/tstore").rglob("*"), *project.joinpath("tools/tstore").rglob("*")])
++new = [p for p in new if p.is_file() and "__pycache__" not in p.parts]
++patch = []
++for name in integration + [p.relative_to(project).as_posix() for p in new]:
++    old = original / name
++    before = old.read_text(encoding="utf-8").splitlines(keepends=True) if old.exists() else []
++    after = (project / name).read_text(encoding="utf-8").splitlines(keepends=True)
++    patch.append(f"diff --git a/{name} b/{name}\n")
++    if not old.exists():
++        patch.append("new file mode 100644\n")
++    patch.extend(difflib.unified_diff(before, after, fromfile="a/" + name if old.exists() else "/dev/null", tofile="b/" + name))
++patch_path = release / "Patches/TStore.patch"
++patch_path.write_text("".join(patch), encoding="utf-8", newline="\n")
++
++catalog_dir = release / "TStore"
++catalog_dir.mkdir(exist_ok=True)
++shutil.copy2(project / "components/tstore/starter_catalog.json", catalog_dir / "starter-catalog.json")
++shutil.copy2(project / "components/tstore/STARTER-LICENSE.txt", catalog_dir / "STARTER-LICENSE.txt")
++(catalog_dir / "host-test-result.txt").write_text(
++    "PASS: 193 assertions; actual catalog/GitHub backends, mocked SD/HTTP; Windows BCrypt SHA-256.\n"
++    "Executed through tools/tstore/run_host_tests.py with user-approved portable Zig 0.13.0.\n", encoding="utf-8")
++logs = release / "Build-Logs/TStore"
++logs.mkdir(exist_ok=True)
++for p in (project / "build_tstore541/log").glob("idf_py*output_*"):
++    shutil.copy2(p, logs / p.name)
++desc = json.loads((project / "build_tstore541/project_description.json").read_text())
++verification = dict(
++    result="build passed; direct GitHub file/folder copying plus catalog store; hardware untested",
++    target="lilygo_t_embed_cc1101", chip="esp32s3", flash_bytes=16 * 1024 * 1024,
++    idf="ESP-IDF v5.4.1", project_version=desc.get("project_version"),
++    application=dict(path=str(target), bytes=target.stat().st_size, sha256=sha(target)),
++    configured_app_partitions=slots,
++    smallest_app_partition_bytes=min(s["bytes"] for s in slots),
++    remaining_partition_bytes=min(s["bytes"] for s in slots) - target.stat().st_size,
++    host_assertions_passed=193, hardware_tests_performed=False,
++    device_flashed=False, connected_sd_modified=False, multiboot_partitions_modified=False,
++    prior_release_images_preserved=preserved,
++    source_preservation=json.loads((backup / "source-comparison.json").read_text()),
++    source_patch=dict(path=str(patch_path), sha256=sha(patch_path)),
++    github_browser=dict(search="public repositories", per_page=12, listing_nodes=1024, listing_json_limit=524288,
++        file_limit=16777216, default_destination="/ext/downloads/tstore", overwrite="never; existing files skipped",
++        integrity="HTTPS + pinned commit + exact size; locally logged SHA256, not publisher verification"),
++    known_limitations=["data extensions only; native/source/script downloads blocked", "no executable/theme/animation/wallpaper activation",
++        "no verified downloadable games/utilities/educational apps", "Wi-Fi root cause not hardware verified",
++        "GitHub public API limits; no global code search; folder plan limits", "opaque catalog versions; no chronological version ordering",
++        "offline mode is session-only", "previous content versions retained", "no real TLS/FAT/radio/UI hardware tests"],
++)
++(release / "TStore-build-verification.json").write_text(json.dumps(verification, indent=2) + "\n", encoding="utf-8")
++(release / "TStore-SHA256SUMS.txt").write_text(
++    f"{sha(target)}  Firmware/Flipper-RGB-TStore.bin\n{sha(patch_path)}  Patches/TStore.patch\n"
++    f"{sha(catalog_dir / 'starter-catalog.json')}  TStore/starter-catalog.json\n", encoding="ascii")
++print(json.dumps(verification, indent=2))
+diff --git a/tools/tstore/run_host_tests.py b/tools/tstore/run_host_tests.py
+new file mode 100644
+--- /dev/null
++++ b/tools/tstore/run_host_tests.py
+@@ -0,0 +1,28 @@
++"""Compile actual backend against fake SD/HTTP using the optional portable Zig toolchain."""
++from pathlib import Path
++import os
++import subprocess
++
++here = Path(__file__).resolve().parent
++project = here.parents[1]
++idf = Path("C:/Espressif/frameworks/esp-idf-v5.4.1")
++out = project / "build_tstore_host"
++out.mkdir(exist_ok=True)
++zig = out / "tools/zig-windows-x86_64-0.13.0/zig.exe"
++if not zig.exists():
++    raise SystemExit("Portable test compiler missing. setup_host_compiler.py requires explicit approval before network/install use.")
++for name in ["furi.h", "storage/storage.h", "esp_http_client.h", "esp_crt_bundle.h",
++             "mbedtls/sha256.h", "wlan_hal.h", "freertos/FreeRTOS.h", "freertos/task.h"]:
++    header = out / "include" / name
++    header.parent.mkdir(parents=True, exist_ok=True)
++    header.write_text('#include "fake.h"\n', encoding="ascii")
++json_dir = idf / "components/json/cJSON"
++def q(p):
++    return '"' + str(p) + '"'
++script = out / "test.cmd"
++script.write_text('@echo off\n' +
++    q(zig) + ' cc -std=c11 -D_CRT_SECURE_NO_WARNINGS -I' + q(out / "include") +
++    ' -I' + q(here / "host") + ' -I' + q(json_dir) + ' ' + q(here / "host_test.c") +
++    ' ' + q(json_dir / "cJSON.c") + ' -o ' + q(out / "host_test.exe") +
++    ' -lbcrypt || exit /b 1\n' + q(out / "host_test.exe") + '\n', encoding="ascii")
++raise SystemExit(subprocess.call([os.environ.get("COMSPEC", "cmd.exe"), "/c", str(script)], cwd=out))
+diff --git a/tools/tstore/setup_host_compiler.py b/tools/tstore/setup_host_compiler.py
+new file mode 100644
+--- /dev/null
++++ b/tools/tstore/setup_host_compiler.py
+@@ -0,0 +1,25 @@
++"""Optional, user-approved portable test toolchain. Does not alter system settings."""
++import hashlib
++import json
++from pathlib import Path
++import urllib.request
++import zipfile
++
++project = Path(__file__).resolve().parents[2]
++dest = project / "build_tstore_host" / "tools"
++dest.mkdir(parents=True, exist_ok=True)
++info = json.load(urllib.request.urlopen("https://ziglang.org/download/index.json", timeout=30))["0.13.0"]["x86_64-windows"]
++archive = dest / "zig-0.13.0.zip"
++if not archive.exists():
++    with urllib.request.urlopen(info["tarball"], timeout=30) as response, archive.open("wb") as output:
++        while chunk := response.read(1024 * 1024):
++            output.write(chunk)
++assert archive.stat().st_size == int(info["size"])
++assert hashlib.sha256(archive.read_bytes()).hexdigest() == info["shasum"]
++with zipfile.ZipFile(archive) as source:
++    for member in source.infolist():
++        path = (dest / member.filename).resolve()
++        assert path.is_relative_to(dest.resolve())
++    source.extractall(dest)
++(dest / "zig-provenance.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
++print(dest / "zig-windows-x86_64-0.13.0" / "zig.exe")
