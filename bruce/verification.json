@@ -1,0 +1,35 @@
+{
+  "application": "T-Store for Bruce",
+  "artifact": "T-Store.js",
+  "bytes": 30617,
+  "sha256": "f30531c041bfb78aceefd73b33df99c37ffd9044c4e165970db4aead64514245",
+  "firmware_target": "Bruce 1.17 with JS Interpreter enabled",
+  "upstream_commit": "2b6ba4d490bfcf94ce2574c6154537dbd5838c3d",
+  "checks": {
+    "node_syntax": "passed",
+    "host_assertions": 1010,
+    "actual_microquickjs_engine_run": false,
+    "physical_hardware_test": false
+  },
+  "limits": {
+    "file_bytes": 98304,
+    "json_characters": 65536,
+    "directory_nodes": 256,
+    "folder_copy_files": 64
+  },
+  "safety": {
+    "filesystem": "explicit sd only",
+    "downloaded_code_executed": false,
+    "existing_files_overwritten": false,
+    "agent_flashed_device": false,
+    "agent_modified_connected_sd": false
+  },
+  "limitations": [
+    "Hardware untested",
+    "Blocking HTTP; cancellation between requests only",
+    "No native byte-stream progress",
+    "TLS verification policy inherited from Bruce; not independently enforceable from its script API",
+    "Publisher hashes unavailable; SHA256 checks download versus SD read-back",
+    "No native binaries, firmware or FAP installation"
+  ]
+}

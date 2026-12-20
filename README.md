@@ -1,5 +1,7 @@
 # T-Store
 
+**Bruce 1.17 version:** [T-Store for Bruce](bruce/README.md) · [Download T-Store.js](bruce/T-Store.js). This is a separate SD JavaScript app; the Flipper firmware below is unchanged.
+
 A native GitHub file/folder browser and data store for a custom Flipper Zero ESP32 RGB firmware build, targeting the LilyGO T-Embed CC1101 / ESP32-S3.
 
 **Experimental: compiled and host-tested, but not tested on the physical device.** This repository contains the T-Store add-on source, an integration patch and an application-only firmware image. It is not a standalone copy of the complete parent firmware source tree.
