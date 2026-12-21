@@ -1,2 +1,0 @@
-PASS: 213 assertions; actual catalog/GitHub backends, mocked SD/HTTP; Windows BCrypt SHA-256.
-Executed through tools/tstore/run_host_tests.py with user-approved portable Zig 0.13.0.
