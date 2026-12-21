@@ -12,11 +12,9 @@ Connect to Wi-Fi, search GitHub (or search by a username/organization), open a r
 **Why a firmware fork instead of a JS app?**
 The interface is still JS. Stock Bruce's JS HTTP API buffers responses in memory and doesn't expose the streaming/resume/cancellation controls this needs. The fork adds the native download bridge; the UI is bundled into the firmware. A smaller JS-only version for stock Bruce is also in the repo.
 
-**Build note:** this is a custom build, not an official release. The native BIN is 57,104 bytes over the stock app slot, so it needs a verified larger existing slot. Don't flash it into a stock-size slot. The web flasher is experimental and checks the actual slot; USB flashing still needs hardware testing. There's also an other-firmware build in the repo.
+**Build note:** this is a custom build, not an official release. The native BIN is 57,104 bytes over the stock app slot, so it needs a verified larger existing slot. Don't flash it into a stock-size slot. The web flasher is experimental and checks the actual slot; USB flashing still needs hardware testing.
 
 **Source, downloads & setup:** https://github.com/denagiu54/T-Store
-**Web flasher:** https://denagiu54.github.io/T-Store/
+**Web-flasher source and setup:** https://github.com/denagiu54/T-Store/tree/main/docs
 
-Questions, ideas or problems with T-Store? Leave a comment here or open a GitHub issue. If you'd like something changed in Bruce or another firmware, tell me the board/version and what you'd like to work differently—I'm happy to take a look.
-
-Check my GitHub for other projects and whatever I work on next: https://github.com/denagiu54
+Questions, ideas or problems with T-Store? Leave a comment here or open an issue: https://github.com/denagiu54/T-Store/issues
