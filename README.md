@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/banner.svg" alt="T-Store — GitHub to microSD" width="100%"></p>
 
 <p align="center"><strong>Find a repo. Pick a file or folder. Copy it straight to your microSD.</strong></p>
-<p align="center"><a href="https://denagiu54.github.io/T-Store/">Downloads &amp; web flasher</a> · <a href="bruce/native/README.md">Bruce build</a> · <a href="docs/FLIPPER-PORT.md">Flipper port by Sor3nt</a> · <a href="https://github.com/denagiu54/T-Store/issues">Issues &amp; ideas</a></p>
+<p align="center"><a href="https://denagiu54.github.io/T-Store/">Downloads &amp; web flasher</a> · <a href="bruce/native/README.md">Bruce build</a> · <a href="components/tstore/README.md">Flipper port by Sor3nt</a> · <a href="https://github.com/denagiu54/T-Store/issues">Issues &amp; ideas</a></p>
 
 I wanted a way to grab files from GitHub on my T-Embed without going back to a PC, downloading a whole repository, and sorting out what belongs on the SD card. T-Store lets you browse a repo on the device and take just what you need.
 
@@ -23,7 +23,7 @@ Connect through your firmware's Wi-Fi menu first. In the native Bruce build, ope
 |---|---|---|---|
 | [Bruce native](bruce/native/README.md) | Custom Bruce 1.17 with a bundled JS interface and native streaming APIs | Up to 2 GiB minus 1 byte per file; no 64-file folder-plan cap; depth limited to 32 | User reported GitHub operation working after the PSRAM TLS fix. Wider hardware testing remains. **Too large for the stock app slot.** |
 | [Stock Bruce JS app](bruce/README.md) | Lightweight script for stock Bruce 1.17 | 96 KiB per file, 64 files per copy plan, 256 listing nodes | Kept as the small-file alternative. It does not have the native build's latest owner/all-file UI. |
-| [Flipper port by Sor3nt](docs/FLIPPER-PORT.md) | Existing custom ESP32 RGB firmware with native Apps-menu integration | Nonempty files up to 16 MiB; 1,024 listing/plan nodes; 512 KiB listing JSON | Owner search and all-file copying built; 213 backend assertions pass. Physical hardware tests remain. |
+| [Flipper port by Sor3nt](components/tstore/README.md) | Existing custom ESP32 RGB firmware with native Apps-menu integration | Nonempty files up to 16 MiB; 1,024 listing/plan nodes; 512 KiB listing JSON | Owner search and all-file copying built; 213 backend assertions pass. Physical hardware tests remain. |
 
 The native Bruce build streams data outside the JS heap, keeps a saved copy job and can resume partial downloads. Its 1 GiB folder handling has been exercised with simulated transfers, **not a physical 1 GiB download**. The Flipper port keeps its existing catalog browser, repository manager, installed list and updates alongside direct GitHub browsing. Its catalog installer still enforces the formats that firmware understands.
 
@@ -53,7 +53,7 @@ All images are application-only. There is no merged factory image in the downloa
 - **Flipper port by Sor3nt:** based on an existing custom RGB source from [Sor3nt/Flipper-Zero-ESP32-Port](https://github.com/Sor3nt/Flipper-Zero-ESP32-Port). [Source archive](source/Flipper-Port-TStore-source.zip), [archive manifest](source/manifest.json), [integration patch](patches/TStore.patch), [component documentation](components/tstore/README.md). Requires ESP-IDF **5.4.1** and target `lilygo_t_embed_cc1101`. Existing RGB, Bluetooth and RPC source modules were preserved; this is not a hardware regression guarantee.
 - **Tests:** native Bruce copy/resume/failure and owner-search UI tests; an actual MicroQuickJS runtime smoke test with a 512,000-byte heap; native path, range, framing, projection and TLS allocator tests. Flipper port: 213 actual-backend assertions against mocked SD/HTTP. Web flasher: partition, protected-device, consent, single-slot write and read-back policy tests. No test opens a physical serial port.
 
-To check the web flasher locally, run `node tools/test-webflasher.mjs`, then serve `docs/` using a local HTTP server. [Source and build notes](docs/FLIPPER-PORT.md) distinguish host checks from hardware checks.
+To check the web flasher locally, run `node tools/test-webflasher.mjs`, then serve `docs/` using a local HTTP server. [Source and build notes](components/tstore/README.md) distinguish host checks from hardware checks.
 
 ## Questions, ideas and firmware changes
 
