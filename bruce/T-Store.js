@@ -456,7 +456,7 @@ function createTStore(api) {
     }
     function run() {
         try { apiCheck(); initialize(); }
-        catch (error) { message("T-Store cannot start", error.message); return; }
+        catch (startError) { message("T-Store cannot start", startError.message); return; }
         while (true) {
             try {
                 var selected = choose("Bruce 1.17", [["Connect Wi-Fi", "wifi"], ["Search GitHub", "search"], ["Open owner/repo", "open"],
