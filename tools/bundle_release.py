@@ -14,10 +14,10 @@ def write(path,value):
 for folder in ('components/tstore','tools/tstore'):
     for source in (flipper/folder).rglob('*'):
         if source.is_file() and '__pycache__' not in source.parts:copy(source,source.relative_to(flipper))
-copy(base/'RGB-Release/Firmware/Flipper-RGB-TStore.bin','firmware/Flipper-RGB-TStore.bin')
+copy(base/'RGB-Release/Firmware/Flipper-RGB-TStore.bin','firmware/flipper.bin')
 copy(base/'RGB-Release/Patches/TStore.patch','patches/TStore.patch')
 fv=json.loads((base/'RGB-Release/TStore-build-verification.json').read_text())
-fv['application']['path']='firmware/Flipper-RGB-TStore.bin';fv['source_patch']['path']='patches/TStore.patch'
+fv['application']['path']='firmware/flipper.bin';fv['source_patch']['path']='patches/TStore.patch'
 write('docs/build-verification.json',json.dumps(fv,indent=2)+'\n')
 copy(base/'RGB-Release/TStore/host-test-result.txt','docs/host-test-result.txt')
 # Native Bruce remains explicitly diagnostic: do not bypass the installable-release size guard.
@@ -50,7 +50,7 @@ write('bruce/native/dependencies.json',json.dumps(packages,indent=2)+'\n')
 # and SD payloads. Runtime credentials are not included. Managed components are
 # restored by ESP-IDF from dependencies.lock and idf_component.yml.
 source=repo/'source';source.mkdir(exist_ok=True)
-archive=source/'Other-Firmware-TStore-source.zip'
+archive=source/'Flipper-Port-TStore-source.zip'
 skip={'managed_components','__pycache__','.git','.idea','sdcard'}
 members=[]
 for p in sorted(flipper.rglob('*')):
@@ -58,7 +58,7 @@ for p in sorted(flipper.rglob('*')):
     if p.is_file() and not skip.intersection(parts) and not any(part.startswith('build') for part in parts):members.append(p)
 assert not any(p.suffix.lower() in ('.pem','.key','.pfx','.env') for p in members)
 with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as output:
-    for p in members:output.write(p,'Other-Firmware-TStore/'+p.relative_to(flipper).as_posix())
+    for p in members:output.write(p,'Flipper-Port-TStore/'+p.relative_to(flipper).as_posix())
 write('source/manifest.json',json.dumps({'archive':archive.name,'sha256':sha(archive),'bytes':archive.stat().st_size,'files':len(members),'excluded':['build outputs','IDE metadata','SD payloads','managed components (restore using the dependency lockfile)'],'idf':'5.4.1','target':'lilygo_t_embed_cc1101'},indent=2)+'\n')
 releases=[{
  'id':'bruce','name':'Bruce 1.17 + T-Store','badge':'CUSTOM BRUCE / DIAGNOSTIC',
@@ -66,9 +66,9 @@ releases=[{
  'url':'https://raw.githubusercontent.com/denagiu54/T-Store/main/bruce/native/firmware/'+image.name,
  'bytes':image.stat().st_size,'sha256':sha(image),'partitionBytes':0x470000,'remainingBytes':0x470000-image.stat().st_size,
  'note':'Does not fit the stock Bruce app partition. The web flasher allows only a verified existing OTA slot large enough for it. Never flash this into the stock slot.'},
- {'id':'other','name':'Other firmware + T-Store','badge':'CUSTOM RGB BUILD / ESP-IDF 5.4.1',
+ {'id':'flipper-port','name':'Flipper port by Sor3nt + T-Store','badge':'CUSTOM RGB BUILD / ESP-IDF 5.4.1',
  'summary':'Native Apps-menu integration, GitHub owner search and all file types copied to SD. Catalogs remain available.',
- 'url':'https://raw.githubusercontent.com/denagiu54/T-Store/main/firmware/Flipper-RGB-TStore.bin',
+ 'url':'https://raw.githubusercontent.com/denagiu54/T-Store/main/firmware/flipper.bin',
  'bytes':fv['application']['bytes'],'sha256':fv['application']['sha256'],'partitionBytes':fv['smallest_app_partition_bytes'],'remainingBytes':fv['remaining_partition_bytes'],
  'note':'Fits its configured dual-OTA build partition. This build has not been tested on the physical board; the web flasher checks the actual slot before allowing a write.'}]
 write('docs/releases.json',json.dumps({'schema':1,'target':'LilyGO T-Embed CC1101 Plus / ESP32-S3 / 16 MB flash / 8 MB PSRAM','releases':releases},indent=2)+'\n')

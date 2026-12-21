@@ -15,11 +15,11 @@
       "note": "Does not fit the stock Bruce app partition. The web flasher allows only a verified existing OTA slot large enough for it. Never flash this into the stock slot."
     },
     {
-      "id": "other",
-      "name": "Other firmware + T-Store",
+      "id": "flipper-port",
+      "name": "Flipper port by Sor3nt + T-Store",
       "badge": "CUSTOM RGB BUILD / ESP-IDF 5.4.1",
       "summary": "Native Apps-menu integration, GitHub owner search and all file types copied to SD. Catalogs remain available.",
-      "url": "https://raw.githubusercontent.com/denagiu54/T-Store/main/firmware/Flipper-RGB-TStore.bin",
+      "url": "https://raw.githubusercontent.com/denagiu54/T-Store/main/firmware/flipper.bin",
       "bytes": 3503440,
       "sha256": "671ee47859e245a0d06b3c0b440a18dac476eff016f41d69b1b7f485d72e4a21",
       "partitionBytes": 6225920,

@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/banner.svg" alt="T-Store — GitHub to microSD" width="100%"></p>
 
 <p align="center"><strong>Find a repo. Pick a file or folder. Copy it straight to your microSD.</strong></p>
-<p align="center"><a href="https://denagiu54.github.io/T-Store/">Downloads &amp; web flasher</a> · <a href="bruce/native/README.md">Bruce build</a> · <a href="docs/OTHER-FIRMWARE.md">Other firmware</a> · <a href="https://github.com/denagiu54/T-Store/issues">Issues &amp; ideas</a></p>
+<p align="center"><a href="https://denagiu54.github.io/T-Store/">Downloads &amp; web flasher</a> · <a href="bruce/native/README.md">Bruce build</a> · <a href="docs/FLIPPER-PORT.md">Flipper port by Sor3nt</a> · <a href="https://github.com/denagiu54/T-Store/issues">Issues &amp; ideas</a></p>
 
 I wanted a way to grab files from GitHub on my T-Embed without going back to a PC, downloading a whole repository, and sorting out what belongs on the SD card. T-Store lets you browse a repo on the device and take just what you need.
 
@@ -15,7 +15,7 @@ Built for **LilyGO T-Embed CC1101 Plus · ESP32-S3 · 16 MB flash · 8 MB PSRAM*
 - Keep existing destination files. Downloads use HTTPS, temporary files and integrity records.
 - Use public repositories without a GitHub access token. Normal GitHub hosting and API limits still apply.
 
-Connect through your firmware's Wi-Fi menu first. In the native Bruce build, open **JS Interpreter → T-Store**. In the other firmware build, open **Apps → T-Store**.
+Connect through your firmware's Wi-Fi menu first. In the native Bruce build, open **JS Interpreter → T-Store**. In the Flipper port build, open **Apps → T-Store**.
 
 ## Choose the right version
 
@@ -23,9 +23,9 @@ Connect through your firmware's Wi-Fi menu first. In the native Bruce build, ope
 |---|---|---|---|
 | [Bruce native](bruce/native/README.md) | Custom Bruce 1.17 with a bundled JS interface and native streaming APIs | Up to 2 GiB minus 1 byte per file; no 64-file folder-plan cap; depth limited to 32 | User reported GitHub operation working after the PSRAM TLS fix. Wider hardware testing remains. **Too large for the stock app slot.** |
 | [Stock Bruce JS app](bruce/README.md) | Lightweight script for stock Bruce 1.17 | 96 KiB per file, 64 files per copy plan, 256 listing nodes | Kept as the small-file alternative. It does not have the native build's latest owner/all-file UI. |
-| [Other firmware](docs/OTHER-FIRMWARE.md) | Existing custom ESP32 RGB firmware with native Apps-menu integration | Nonempty files up to 16 MiB; 1,024 listing/plan nodes; 512 KiB listing JSON | Owner search and all-file copying built; 213 backend assertions pass. Physical hardware tests remain. |
+| [Flipper port by Sor3nt](docs/FLIPPER-PORT.md) | Existing custom ESP32 RGB firmware with native Apps-menu integration | Nonempty files up to 16 MiB; 1,024 listing/plan nodes; 512 KiB listing JSON | Owner search and all-file copying built; 213 backend assertions pass. Physical hardware tests remain. |
 
-The native Bruce build streams data outside the JS heap, keeps a saved copy job and can resume partial downloads. Its 1 GiB folder handling has been exercised with simulated transfers, **not a physical 1 GiB download**. The other firmware keeps its existing catalog browser, repository manager, installed list and updates alongside direct GitHub browsing. Its catalog installer still enforces the formats that firmware understands.
+The native Bruce build streams data outside the JS heap, keeps a saved copy job and can resume partial downloads. Its 1 GiB folder handling has been exercised with simulated transfers, **not a physical 1 GiB download**. The Flipper port keeps its existing catalog browser, repository manager, installed list and updates alongside direct GitHub browsing. Its catalog installer still enforces the formats that firmware understands.
 
 ## Why a firmware fork instead of just a JS app?
 
@@ -37,11 +37,11 @@ The fork adds a small native bridge for those operations and a task-scoped PSRAM
 
 ## Downloads and flashing
 
-Use the [download page](https://denagiu54.github.io/T-Store/) or browse [Bruce images](bruce/native/firmware/) and [other firmware images](firmware/). Exact sizes, hashes, tests and limitations are in [Bruce verification](bruce/native/verification.json), [other firmware verification](docs/build-verification.json), and [SHA256SUMS.txt](SHA256SUMS.txt).
+Use the [download page](https://denagiu54.github.io/T-Store/) or browse [Bruce images](bruce/native/firmware/) and [Flipper port images](firmware/). Exact sizes, hashes, tests and limitations are in [Bruce verification](bruce/native/verification.json), [Flipper port verification](docs/build-verification.json), and [SHA256SUMS.txt](SHA256SUMS.txt).
 
 **Bruce's current native image is 4,710,160 bytes. Its configured stock application slot is 4,653,056 bytes: it exceeds that slot by 57,104 bytes.** Booting it on one multiboot device does not establish that it fits every device. Do not write it into a stock-size slot.
 
-The other firmware image is 3,503,440 bytes against its configured 6,225,920-byte slot, leaving 2,722,480 bytes. Your actual device layout still needs checking.
+The Flipper port image is 3,503,440 bytes against its configured 6,225,920-byte slot, leaving 2,722,480 bytes. Your actual device layout still needs checking.
 
 The [experimental web flasher](https://denagiu54.github.io/T-Store/#flash) uses a pinned local copy of Espressif's `esptool-js` 0.7.1. It reads and checks the existing partition table, protects factory/launcher slots, requires a selected-slot backup, writes only a fitting OTA app slot, and verifies the image by reading it back. It does not rewrite the bootloader, partition table, NVS or boot-selection data. Secure Boot, flash encryption and Secure Download Mode are not supported or disabled. **Its USB flashing flow is not hardware-tested.** See [web-flasher notes](docs/WEB-FLASHER.md).
 
@@ -50,21 +50,21 @@ All images are application-only. There is no merged factory image in the downloa
 ## Build, source and checks
 
 - **Bruce:** based on [BruceDevices/firmware](https://github.com/BruceDevices/firmware) tag `1.17`, commit `2b6ba4d490bfcf94ce2574c6154537dbd5838c3d`. [Source overlay and integration patch](bruce/native/source/README.md), [build notes](bruce/native/BUILD.md), [dependency versions](bruce/native/dependencies.json). The original optimization settings and firmware features were retained; normal radio driver validation is retained.
-- **Other firmware:** based on an existing custom RGB source from [Sor3nt/Flipper-Zero-ESP32-Port](https://github.com/Sor3nt/Flipper-Zero-ESP32-Port). [Source archive](source/Other-Firmware-TStore-source.zip), [archive manifest](source/manifest.json), [integration patch](patches/TStore.patch), [component documentation](components/tstore/README.md). Requires ESP-IDF **5.4.1** and target `lilygo_t_embed_cc1101`. Existing RGB, Bluetooth and RPC source modules were preserved; this is not a hardware regression guarantee.
-- **Tests:** native Bruce copy/resume/failure and owner-search UI tests; an actual MicroQuickJS runtime smoke test with a 512,000-byte heap; native path, range, framing, projection and TLS allocator tests. Other firmware: 213 actual-backend assertions against mocked SD/HTTP. Web flasher: partition, protected-device, consent, single-slot write and read-back policy tests. No test opens a physical serial port.
+- **Flipper port by Sor3nt:** based on an existing custom RGB source from [Sor3nt/Flipper-Zero-ESP32-Port](https://github.com/Sor3nt/Flipper-Zero-ESP32-Port). [Source archive](source/Flipper-Port-TStore-source.zip), [archive manifest](source/manifest.json), [integration patch](patches/TStore.patch), [component documentation](components/tstore/README.md). Requires ESP-IDF **5.4.1** and target `lilygo_t_embed_cc1101`. Existing RGB, Bluetooth and RPC source modules were preserved; this is not a hardware regression guarantee.
+- **Tests:** native Bruce copy/resume/failure and owner-search UI tests; an actual MicroQuickJS runtime smoke test with a 512,000-byte heap; native path, range, framing, projection and TLS allocator tests. Flipper port: 213 actual-backend assertions against mocked SD/HTTP. Web flasher: partition, protected-device, consent, single-slot write and read-back policy tests. No test opens a physical serial port.
 
-To check the web flasher locally, run `node tools/test-webflasher.mjs`, then serve `docs/` using a local HTTP server. [Source and build notes](docs/OTHER-FIRMWARE.md) distinguish host checks from hardware checks.
+To check the web flasher locally, run `node tools/test-webflasher.mjs`, then serve `docs/` using a local HTTP server. [Source and build notes](docs/FLIPPER-PORT.md) distinguish host checks from hardware checks.
 
 ## Questions, ideas and firmware changes
 
 Post questions and suggestions in the project comments or [open a GitHub issue](https://github.com/denagiu54/T-Store/issues). For a problem, include your board, build, what you selected, and the exact error text. Please leave Wi-Fi passwords and other credentials out of reports.
 
-If there's something you'd like changed in Bruce—or something in another firmware that gets in your way—tell me the board, firmware version and how you'd like it to work. I'm happy to look at custom changes and feature ideas. I can't promise every request, but clear examples help.
+If there's something you'd like changed in Bruce—or something in anFlipper port that gets in your way—tell me the board, firmware version and how you'd like it to work. I'm happy to look at custom changes and feature ideas. I can't promise every request, but clear examples help.
 
 You can find my other projects, and the ones I work on next, at **[github.com/denagiu54](https://github.com/denagiu54)**.
 
 ## Credits and licensing
 
-Bruce is by the [Bruce Devices contributors](https://github.com/BruceDevices/firmware); its AGPL-3.0 license is retained in [bruce/native/LICENSE](bruce/native/LICENSE). The other firmware's upstream authors and notices remain in its source archive. The web-flasher code is AGPL-3.0-or-later; its pinned Espressif `esptool-js` dependency is Apache-2.0, with bundled dependency notices retained under [docs/vendor](docs/vendor/).
+Bruce is by the [Bruce Devices contributors](https://github.com/BruceDevices/firmware); its AGPL-3.0 license is retained in [bruce/native/LICENSE](bruce/native/LICENSE). The Flipper port's upstream authors and notices remain in its source archive. The web-flasher code is AGPL-3.0-or-later; its pinned Espressif `esptool-js` dependency is Apache-2.0, with bundled dependency notices retained under [docs/vendor](docs/vendor/).
 
-The other firmware's starter catalog pins three CC0 resources from [DURU-AI CC0 BGM](https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/tree/21f08fd3e3e63454e6993666ae48a45ab7db60cc); [the license notice](components/tstore/STARTER-LICENSE.txt) is retained. Downloaded GitHub content keeps its own license. A file being downloadable does not establish that it will work on your firmware.
+The Flipper port's starter catalog pins three CC0 resources from [DURU-AI CC0 BGM](https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/tree/21f08fd3e3e63454e6993666ae48a45ab7db60cc); [the license notice](components/tstore/STARTER-LICENSE.txt) is retained. Downloaded GitHub content keeps its own license. A file being downloadable does not establish that it will work on your firmware.

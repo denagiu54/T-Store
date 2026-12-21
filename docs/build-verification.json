@@ -6,7 +6,7 @@
   "idf": "ESP-IDF v5.4.1",
   "project_version": "2.0.0-RGB-Custom",
   "application": {
-    "path": "firmware/Flipper-RGB-TStore.bin",
+    "path": "firmware/flipper.bin",
     "bytes": 3503440,
     "sha256": "671ee47859e245a0d06b3c0b440a18dac476eff016f41d69b1b7f485d72e4a21"
   },
