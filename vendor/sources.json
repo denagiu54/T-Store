@@ -1,0 +1,20 @@
+[
+  {
+    "file": "esptool-js-0.7.1.js",
+    "url": "https://unpkg.com/esptool-js@0.7.1/bundle.js",
+    "bytes": 315949,
+    "sha256": "d6a4b0b7c9b747a7370cfa976164a962f56332d5faa7c3b45cdb95a2a8b1d456"
+  },
+  {
+    "file": "esptool-js-LICENSE",
+    "url": "https://raw.githubusercontent.com/espressif/esptool-js/v0.7.1/LICENSE",
+    "bytes": 11365,
+    "sha256": "1c25f29242785d63e9adb0be7fdc137551dfbbc0756b622fcd26d9cd7de3a4f3"
+  },
+  {
+    "file": "pako-LICENSE",
+    "url": "https://raw.githubusercontent.com/nodeca/pako/2.1.0/LICENSE",
+    "bytes": 1104,
+    "sha256": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539"
+  }
+]

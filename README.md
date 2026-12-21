@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/banner.svg" alt="T-Store — GitHub to microSD" width="100%"></p>
+<p align="center"><img src="assets/banner.svg" alt="T-Store — GitHub to microSD" width="100%"></p>
 
 <p align="center"><strong>Find a repo. Pick a file or folder. Copy it straight to your microSD.</strong></p>
 <p align="center"><a href="https://denagiu54.github.io/T-Store/">Downloads &amp; web flasher</a> · <a href="bruce/native/README.md">Bruce build</a> · <a href="components/tstore/README.md">Flipper port by Sor3nt</a> · <a href="https://github.com/denagiu54/T-Store/issues">Issues &amp; ideas</a></p>
@@ -37,13 +37,13 @@ The fork adds a small native bridge for those operations and a task-scoped PSRAM
 
 ## Downloads and flashing
 
-Use the [download page](https://denagiu54.github.io/T-Store/) or browse [Bruce images](bruce/native/firmware/) and [Flipper port images](firmware/). Exact sizes, hashes, tests and limitations are in [Bruce verification](bruce/native/verification.json), [Flipper port verification](docs/build-verification.json), and [SHA256SUMS.txt](SHA256SUMS.txt).
+Use the [download page](https://denagiu54.github.io/T-Store/) or browse [Bruce images](bruce/native/firmware/) and [Flipper port images](firmware/). Exact sizes, hashes, tests and limitations are in [Bruce verification](bruce/native/verification.json), [Flipper port verification](firmware/flipper-verification.json), and [SHA256SUMS.txt](SHA256SUMS.txt).
 
 **Bruce's current native image is 4,710,160 bytes. Its configured stock application slot is 4,653,056 bytes: it exceeds that slot by 57,104 bytes.** Booting it on one multiboot device does not establish that it fits every device. Do not write it into a stock-size slot.
 
 The Flipper port image is 3,503,440 bytes against its configured 6,225,920-byte slot, leaving 2,722,480 bytes. Your actual device layout still needs checking.
 
-The [experimental web flasher](https://denagiu54.github.io/T-Store/#flash) uses a pinned local copy of Espressif's `esptool-js` 0.7.1. It reads and checks the existing partition table, protects factory/launcher slots, requires a selected-slot backup, writes only a fitting OTA app slot, and verifies the image by reading it back. It does not rewrite the bootloader, partition table, NVS or boot-selection data. Secure Boot, flash encryption and Secure Download Mode are not supported or disabled. **Its USB flashing flow is not hardware-tested.** See [web-flasher notes](docs/WEB-FLASHER.md).
+The [experimental web flasher](https://denagiu54.github.io/T-Store/#flash) updates a fitting existing OTA app slot only. It does not repartition the device or support protected devices. **USB flashing is not hardware-tested.**
 
 All images are application-only. There is no merged factory image in the downloads. This project did not flash the development device or modify its connected SD card or multiboot partitions.
 
@@ -53,7 +53,6 @@ All images are application-only. There is no merged factory image in the downloa
 - **Flipper port by Sor3nt:** based on an existing custom RGB source from [Sor3nt/Flipper-Zero-ESP32-Port](https://github.com/Sor3nt/Flipper-Zero-ESP32-Port). [Source archive](source/Flipper-Port-TStore-source.zip), [archive manifest](source/manifest.json), [integration patch](patches/TStore.patch), [component documentation](components/tstore/README.md). Requires ESP-IDF **5.4.1** and target `lilygo_t_embed_cc1101`. Existing RGB, Bluetooth and RPC source modules were preserved; this is not a hardware regression guarantee.
 - **Tests:** native Bruce copy/resume/failure and owner-search UI tests; an actual MicroQuickJS runtime smoke test with a 512,000-byte heap; native path, range, framing, projection and TLS allocator tests. Flipper port: 213 actual-backend assertions against mocked SD/HTTP. Web flasher: partition, protected-device, consent, single-slot write and read-back policy tests. No test opens a physical serial port.
 
-To check the web flasher locally, run `node tools/test-webflasher.mjs`, then serve `docs/` using a local HTTP server. [Source and build notes](components/tstore/README.md) distinguish host checks from hardware checks.
 
 ## Questions, ideas and firmware changes
 
@@ -65,6 +64,6 @@ You can find my other projects, and the ones I work on next, at **[github.com/de
 
 ## Credits and licensing
 
-Bruce is by the [Bruce Devices contributors](https://github.com/BruceDevices/firmware); its AGPL-3.0 license is retained in [bruce/native/LICENSE](bruce/native/LICENSE). The Flipper port's upstream authors and notices remain in its source archive. The web-flasher code is AGPL-3.0-or-later; its pinned Espressif `esptool-js` dependency is Apache-2.0, with bundled dependency notices retained under [docs/vendor](docs/vendor/).
+Bruce is by the [Bruce Devices contributors](https://github.com/BruceDevices/firmware); its AGPL-3.0 license is retained in [bruce/native/LICENSE](bruce/native/LICENSE). The Flipper port's upstream authors and notices remain in its source archive. The web-flasher code is AGPL-3.0-or-later; its pinned Espressif `esptool-js` dependency is Apache-2.0, with bundled dependency notices retained under [vendor](vendor/).
 
 The Flipper port's starter catalog pins three CC0 resources from [DURU-AI CC0 BGM](https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/tree/21f08fd3e3e63454e6993666ae48a45ab7db60cc); [the license notice](components/tstore/STARTER-LICENSE.txt) is retained. Downloaded GitHub content keeps its own license. A file being downloadable does not establish that it will work on your firmware.

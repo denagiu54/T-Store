@@ -1,7 +1,7 @@
 /* No physical serial port is opened; verify the exact production flash policy. */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {parsePartitions,checkSecurity,slotProblem,verifyImage,flashApplication,sha256} from '../docs/flash-policy.mjs';
+import {parsePartitions,checkSecurity,slotProblem,verifyImage,flashApplication,sha256} from '../flash-policy.mjs';
 const raw=new Uint8Array(4096).fill(255),view=new DataView(raw.buffer);
 function entry(at,type,subtype,offset,size,label,flags=0){view.setUint16(at,0x50aa,true);raw[at+2]=type;raw[at+3]=subtype;view.setUint32(at+4,offset,true);view.setUint32(at+8,size,true);raw.fill(0,at+12,at+28);raw.set(new TextEncoder().encode(label),at+12);view.setUint32(at+28,flags,true);}
 entry(0,1,2,0x9000,0x6000,'nvs');entry(32,0,0,0x10000,0x100000,'factory');entry(64,0,0x10,0x110000,0x600000,'ota_0');entry(96,0,0x11,0x710000,0x600000,'ota_1');

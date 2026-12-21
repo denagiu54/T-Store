@@ -18,8 +18,8 @@ copy(base/'RGB-Release/Firmware/Flipper-RGB-TStore.bin','firmware/flipper.bin')
 copy(base/'RGB-Release/Patches/TStore.patch','patches/TStore.patch')
 fv=json.loads((base/'RGB-Release/TStore-build-verification.json').read_text())
 fv['application']['path']='firmware/flipper.bin';fv['source_patch']['path']='patches/TStore.patch'
-write('docs/build-verification.json',json.dumps(fv,indent=2)+'\n')
-copy(base/'RGB-Release/TStore/host-test-result.txt','docs/host-test-result.txt')
+write('firmware/flipper-verification.json',json.dumps(fv,indent=2)+'\n')
+copy(base/'RGB-Release/TStore/host-test-result.txt','firmware/host-test-result.txt')
 # Native Bruce remains explicitly diagnostic: do not bypass the installable-release size guard.
 native=repo/'bruce/native';native.mkdir(parents=True,exist_ok=True)
 image=next((bruce/'diagnostics').glob('Bruce-1.17-TStore-Owner-AllFiles-3a6e9e10ec8a-app.bin'))
@@ -71,7 +71,7 @@ releases=[{
  'url':'https://raw.githubusercontent.com/denagiu54/T-Store/main/firmware/flipper.bin',
  'bytes':fv['application']['bytes'],'sha256':fv['application']['sha256'],'partitionBytes':fv['smallest_app_partition_bytes'],'remainingBytes':fv['remaining_partition_bytes'],
  'note':'Fits its configured dual-OTA build partition. This build has not been tested on the physical board; the web flasher checks the actual slot before allowing a write.'}]
-write('docs/releases.json',json.dumps({'schema':1,'target':'LilyGO T-Embed CC1101 Plus / ESP32-S3 / 16 MB flash / 8 MB PSRAM','releases':releases},indent=2)+'\n')
+write('releases.json',json.dumps({'schema':1,'target':'LilyGO T-Embed CC1101 Plus / ESP32-S3 / 16 MB flash / 8 MB PSRAM','releases':releases},indent=2)+'\n')
 hashes=[]
 for folder in ('firmware','bruce/native','source'):
     for path in sorted((repo/folder).rglob('*')):
