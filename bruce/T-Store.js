@@ -35,8 +35,9 @@ function createTStore(api) {
         return true;
     }
     function safeDestination(path) {
-        return safePath(path, true) && path.length <= 100 && path !== ROOT &&
-            path.substring(0, ROOT.length + 1) !== ROOT + "/";
+        var normalized = typeof path === "string" ? path.toLowerCase() : "";
+        return safePath(path, true) && path.length <= 100 && normalized !== ROOT &&
+            normalized.substring(0, ROOT.length + 1) !== ROOT + "/";
     }
     function safeRepo(repo) {
         if (!safePath(repo, false) || repo.length > 140 || repo.split("/").length !== 2) return false;

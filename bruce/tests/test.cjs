@@ -107,6 +107,8 @@ ok(h.app.safeRepo('owner/repo')); ok(!h.app.safeRepo('https://github.com/owner/r
 for (const path of ['../escape.js', '/absolute.js', 'a//b.js', 'a/../b.js', 'a/%2e%2e/b.js', 'a\\b.js', 'a/evil.js.', '.git/config', 'a/b\n.js']) ok(!h.app.safePath(path, false));
 ok(h.app.safePath('apps/My Game/assets/icon.png', false));
 ok(h.app.safeDestination('/BruceJS')); ok(!h.app.safeDestination('/apps_data/tstore-bruce/downloads'));
+ok(!h.app.safeDestination('/APPS_DATA/TSTORE-BRUCE'));
+ok(!h.app.safeDestination('/Apps_Data/TStore-Bruce/downloads'));
 for (const extension of ['.fap', '.bin', '.elf', '.exe', '.py', '.cpp', '.sh', '.zip']) ok(!h.app.supported('test' + extension));
 ok(h.app.supported('Game.js')); ok(h.app.supported('LICENSE'));
 for (const n of [0, 1, 3, 55, 56, 63, 64, 65, 257, 98304]) {
