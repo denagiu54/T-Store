@@ -26,7 +26,7 @@ bool gh_start(TsStore* s, TsGithub* g, GhJob job);
 bool gh_repo_valid(const char* repo);
 bool gh_path_valid(const char* path);
 bool gh_destination_valid(const char* path);
-bool gh_data_supported(const char* path);
+bool gh_owner_query(const char* owner, char* output, size_t capacity);
 bool gh_child(const char* prefix, const char* path);
 bool gh_selected(const TsGithub* g, const GhNode* node);
 unsigned gh_selection_count(TsGithub* g, uint64_t* bytes);

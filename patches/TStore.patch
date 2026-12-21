@@ -138,15 +138,15 @@ new file mode 100644
 +T-Store now also has a **direct GitHub browser**, without requiring a catalog:
 +
 +1. Connect using the existing firmware Wi-Fi menu, then open T-Store.
-+2. Select **Search GitHub** and enter a repository query, or **Open GitHub owner/repo**.
++2. Select **Search GitHub** for a repository query, **Search by owner** for a username or organization (an optional leading `@` is accepted; forks are included), or **Open GitHub owner/repo** for a known repository.
 +3. Open a repository and navigate its directories. Directory listings load on demand, so browsing does not require the entire repository tree.
 +4. Choose **Choose SD destination** to set a directory such as `/ext/infrared` or `/ext/downloads/tstore` (default). This setting is session-only.
-+5. Select an individual data file, or enter a folder and select **Copy this folder to SD**. A recursive metadata query counts the supported files before confirmation; it does not download the repository's source code.
++5. Select an individual file, or enter a folder and select **Copy this folder to SD**. A recursive metadata query counts the selected files before confirmation; only the chosen files are downloaded.
 +6. Confirm the displayed selection, revision, file count, byte count and destination. Downloads show byte progress; Back cancels. Existing destination files are skipped, never overwritten. Completed files remain if a later file fails or the transfer is cancelled.
 +
 +Copying a folder preserves that folder's name and contents under the destination: selecting `assets/remotes` with destination `/ext/infrared` produces `/ext/infrared/remotes/...`. Selecting an individual file copies its basename into the destination.
 +
-+Direct GitHub copies permit `.txt`, `.md`, `.mp3`, `.mp4`, `.ir`, `.nfc`, `.rfid`, `.sub`, `.ibtn`, `.fmf` and `.bm` data. This is data transfer, not a compatibility or publisher-verification claim. No transferred file is executed or activated. Source code, scripts, `.fap` packages, native binaries and unknown extensions are blocked. Symlinks and submodules are not followed. Each file is limited to 16 MiB. Names use bounded, portable ASCII segments. Listings/plans are limited to 1,024 nodes and 512 KiB JSON; truncated folder plans are rejected rather than silently copied in part. Choose a smaller folder if needed.
++Direct GitHub copies accept all file extensions, including source, scripts, `.fap` packages, firmware images, archives, unknown extensions and files without an extension. Files remain ordinary SD data: T-Store never executes, flashes, extracts or activates them. Copying does not establish compatibility or publisher approval. Catalog installation retains its supported-format rules. Symlinks and submodules are not followed. Each nonempty file is limited to 16 MiB. Names use bounded, portable ASCII segments. Listings/plans are limited to 1,024 nodes and 512 KiB JSON; truncated folder plans are rejected rather than silently copied in part. Choose a smaller folder if needed.
 +
 +GitHub browsing searches **public repositories**, then browses their files; it does not provide global code/file-content search. It requires no token and is subject to public GitHub API rate limits. It is online-only; the separate catalog browser retains its offline caches. A branch is resolved to a commit before browsing/downloading. TLS and exact byte size protect the transfer; locally computed SHA-256 values, source repository, commit and destination are appended to `/ext/apps_data/tstore/github-downloads.jsonl`. Those locally computed hashes are **not** publisher-provided integrity verification. GitHub copies do not enter the catalog package Installed/Updates/Uninstall database. Review licensing and compatibility yourself before using copied data.
 +
@@ -1024,7 +1024,7 @@ diff --git a/components/tstore/tstore_github.c b/components/tstore/tstore_github
 new file mode 100644
 --- /dev/null
 +++ b/components/tstore/tstore_github.c
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,327 @@
 +#include "tstore_github.h"
 +#include <cJSON.h>
 +#include <mbedtls/sha256.h>
@@ -1065,16 +1065,23 @@ new file mode 100644
 +bool gh_destination_valid(const char* path) {
 +    if(strncmp(path, "/ext/", 5) || strlen(path) >= GH_PATH - 82 || !gh_path_valid(path + 5)) return false;
 +    /* Never permit the browser to modify its own metadata/cache/temp directory. */
-+    return strncmp(path, TS_ROOT, strlen(TS_ROOT)) != 0;
++    return strncasecmp(path, TS_ROOT, strlen(TS_ROOT)) != 0;
 +}
 +
-+bool gh_data_supported(const char* path) {
-+    const char* ext = strrchr(path, '.');
-+    if(!ext) return false;
-+    /* Data formats with consumers in this port; never download source/native code. */
-+    const char* const supported[] = {".txt", ".md", ".mp3", ".mp4", ".ir", ".nfc", ".rfid", ".sub", ".ibtn", ".fmf", ".bm"};
-+    for(size_t i = 0; i < COUNT_OF(supported); ++i) if(!strcasecmp(ext, supported[i])) return true;
-+    return false;
++bool gh_owner_query(const char* owner, char* output, size_t capacity) {
++    if(!owner || !output || !capacity) return false;
++    output[0] = 0;
++    if(*owner == '@') owner++;
++    size_t length = strlen(owner);
++    if(!length || length > 39 || owner[0] == '-' || owner[length - 1] == '-') return false;
++    for(size_t i = 0; i < length; ++i) {
++        unsigned char c = owner[i];
++        if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++             (c >= '0' && c <= '9') || c == '-')) return false;
++    }
++    if(length + sizeof("user: fork:true") > capacity) return false;
++    snprintf(output, capacity, "user:%s fork:true", owner);
++    return true;
 +}
 +
 +bool gh_child(const char* prefix, const char* path) {
@@ -1085,7 +1092,7 @@ new file mode 100644
 +}
 +
 +bool gh_selected(const TsGithub* g, const GhNode* node) {
-+    if(node->folder || !gh_data_supported(node->path)) return false;
++    if(node->folder || !gh_path_valid(node->path)) return false;
 +    if(!g->selected_folder) return !strcmp(node->path, g->selected);
 +    size_t n = strlen(g->selected);
 +    return !n || (!strncmp(node->path, g->selected, n) && node->path[n] == '/');
@@ -1284,7 +1291,7 @@ new file mode 100644
 +    }
 +    uint64_t needed, capacity, available;
 +    unsigned count = gh_selection_count(g, &needed);
-+    if(!count) { snprintf(s->result, sizeof(s->result), "No supported data files selected. Code and FAP files are blocked."); return; }
++    if(!count) { snprintf(s->result, sizeof(s->result), "No files selected within the path and size limits."); return; }
 +    uint32_t largest = 0;
 +    for(size_t i = 0; i < g->node_count; ++i)
 +        if(gh_selected(g, &g->nodes[i]) && g->nodes[i].size > largest) largest = g->nodes[i].size;
@@ -1378,7 +1385,7 @@ new file mode 100644
 +bool gh_repo_valid(const char* repo);
 +bool gh_path_valid(const char* path);
 +bool gh_destination_valid(const char* path);
-+bool gh_data_supported(const char* path);
++bool gh_owner_query(const char* owner, char* output, size_t capacity);
 +bool gh_child(const char* prefix, const char* path);
 +bool gh_selected(const TsGithub* g, const GhNode* node);
 +unsigned gh_selection_count(TsGithub* g, uint64_t* bytes);
@@ -1386,7 +1393,7 @@ diff --git a/components/tstore/tstore_ui.c b/components/tstore/tstore_ui.c
 new file mode 100644
 --- /dev/null
 +++ b/components/tstore/tstore_ui.c
-@@ -0,0 +1,562 @@
+@@ -0,0 +1,566 @@
 +#include "tstore.h"
 +#include "tstore_github.h"
 +#include <gui/gui.h>
@@ -1408,8 +1415,8 @@ new file mode 100644
 +enum {TsNextPage = 1000, TsPrevPage, TsRefresh, TsAddRepo, TsEditRepo, TsRemoveRepo,
 +      TsInstall, TsRemove, TsOpen, TsDetails, TsOffline, TsInfo, TsSaveText = 2000,
 +      TsConfirm, TsButtonBack, TsButtonMore};
-+enum {TsGhSearch = 3000, TsGhOpen, TsGhDestination, TsGhFolder, TsGhNext, TsGhPrev, TsGhCopy};
-+typedef enum {TsEditCatalog, TsEditGhSearch, TsEditGhRepo, TsEditGhDestination} TsEdit;
++enum {TsGhSearch = 3000, TsGhOpen, TsGhDestination, TsGhFolder, TsGhNext, TsGhPrev, TsGhCopy, TsGhOwner};
++typedef enum {TsEditCatalog, TsEditGhSearch, TsEditGhRepo, TsEditGhDestination, TsEditGhOwner} TsEdit;
 +
 +static const char* const ts_categories[] = {
 +    "Featured", "Search catalogs", "Applications", "Games", "Themes", "Animations",
@@ -1503,6 +1510,7 @@ new file mode 100644
 +    case TsHome:
 +        submenu_set_header(a->menu, "T-Store");
 +        ts_menu_add(a, "Search GitHub", TsGhSearch);
++        ts_menu_add(a, "Search by owner", TsGhOwner);
 +        ts_menu_add(a, "Open GitHub owner/repo", TsGhOpen);
 +        ts_menu_add(a, "Choose SD destination", TsGhDestination);
 +        for(size_t i = 0; i < COUNT_OF(ts_categories); ++i) ts_menu_add(a, ts_categories[i], i);
@@ -1581,7 +1589,7 @@ new file mode 100644
 +            if(!gh_child(a->github->prefix, node->path)) continue;
 +            if(matches++ / 10 != a->page) continue;
 +            const char* name = strrchr(node->path, '/'); name = name ? name + 1 : node->path;
-+            char label[120]; snprintf(label, sizeof(label), "%s%.80s", node->folder ? "[+] " : gh_data_supported(name) ? "" : "[blocked] ", name);
++            char label[120]; snprintf(label, sizeof(label), "%s%.80s", node->folder ? "[+] " : "", name);
 +            ts_menu_add(a, label, (uint32_t)i + 10000);
 +        }
 +        if(a->page) ts_menu_add(a, "Previous files", TsPrevPage);
@@ -1640,7 +1648,7 @@ new file mode 100644
 +        ts_message(a, "Folder too large", "The listing exceeds the GitHub/device limit. Select a smaller folder or individual files."); return;
 +    }
 +    uint64_t bytes; unsigned count = gh_selection_count(a->github, &bytes);
-+    if(!count) { ts_message(a, "Nothing to copy", "No supported data files. Executable packages, source code and unsupported formats are blocked."); return; }
++    if(!count) { ts_message(a, "Nothing to copy", "No files selected within the path and size limits."); return; }
 +    FuriString* text = furi_string_alloc_printf(
 +        "Repository: %s\nRevision: %s\nSelected: %s\n%u data file(s), %llu bytes\nDestination: %s\n\nCopies the selected file/folder from GitHub without a catalog. Existing files are skipped. Code is never run. Compatibility and licensing are not verified. HTTPS pins the revision; SHA-256 is recorded after transfer, not checked against a publisher-provided hash. Cancellation retains completed files.",
 +        a->github->repo, a->github->commit, a->github->selected[0] ? a->github->selected : "/",
@@ -1688,11 +1696,11 @@ new file mode 100644
 +    TsApp* a = ctx;
 +    if(a->waiting) return true;
 +    if(event == TsButtonBack) { ts_menu_build(a); return true; }
-+    if(event == TsGhSearch || event == TsGhOpen || event == TsGhDestination) {
-+        a->edit = event == TsGhSearch ? TsEditGhSearch : event == TsGhOpen ? TsEditGhRepo : TsEditGhDestination;
++    if(event == TsGhSearch || event == TsGhOpen || event == TsGhDestination || event == TsGhOwner) {
++        a->edit = event == TsGhSearch ? TsEditGhSearch : event == TsGhOwner ? TsEditGhOwner : event == TsGhOpen ? TsEditGhRepo : TsEditGhDestination;
 +        snprintf(a->input, sizeof(a->input), "%s", event == TsGhDestination ? a->github->destination : "");
-+        ts_keyboard_show(a, event == TsGhSearch ? "Search public GitHub repos" : event == TsGhOpen ? "GitHub owner/repo" : "SD destination /ext/...",
-+            event == TsGhSearch ? sizeof(a->github->query) : event == TsGhOpen ? sizeof(a->github->repo) : sizeof(a->github->destination));
++        ts_keyboard_show(a, event == TsGhSearch ? "Search public GitHub repos" : event == TsGhOwner ? "GitHub username or organization" : event == TsGhOpen ? "GitHub owner/repo" : "SD destination /ext/...",
++            event == TsGhOwner ? 41 : event == TsGhSearch ? sizeof(a->github->query) : event == TsGhOpen ? sizeof(a->github->repo) : sizeof(a->github->destination));
 +        return true;
 +    }
 +    if(event == TsConfirm) {
@@ -1723,6 +1731,10 @@ new file mode 100644
 +            if(edit == TsEditGhSearch) {
 +                snprintf(a->github->query, sizeof(a->github->query), "%.80s", a->input);
 +                a->github->search_page = 1; ts_gh_start(a, GhSearch);
++            } else if(edit == TsEditGhOwner) {
++                if(!gh_owner_query(a->input, a->github->query, sizeof(a->github->query)))
++                    ts_message(a, "Invalid owner", "Enter a GitHub username or organization, optionally starting with @. Do not enter a URL or owner/repository.");
++                else { a->github->search_page = 1; ts_gh_start(a, GhSearch); }
 +            } else if(edit == TsEditGhRepo) {
 +                if(!gh_repo_valid(a->input)) ts_message(a, "Invalid repository", "Enter owner/repository, for example flipperdevices/flipperzero-firmware.");
 +                else { strcpy(a->github->repo, a->input); ts_gh_start(a, GhTree); }
@@ -1766,7 +1778,7 @@ new file mode 100644
 +            uint64_t total = 0, available = 0;
 +            storage_common_fs_info(a->store->storage, "/ext", &total, &available);
 +            FuriString* info = furi_string_alloc_printf(
-+                "SD free: %llu MiB / %llu MiB\nMetadata: " TS_ROOT "\nSupported: MP3 via Streaming; TXT/MD via T-Store reader. Hardware playback untested. ARM/ESP FAP, scripts, archives, theme and animation packs are blocked. Downloads require an existing Wi-Fi connection; T-Store does not change Bluetooth, Wi-Fi or RPC settings. Offline mode applies to this session. Old content versions are retained for recovery.",
++                "SD free: %llu MiB / %llu MiB\nMetadata: " TS_ROOT "\nCatalog opening: MP3 via Streaming; TXT/MD via T-Store reader. Hardware playback untested. GitHub browser: all file types copy as data, never executed, flashed or activated. Copying does not establish compatibility. Downloads require an existing Wi-Fi connection; T-Store does not change Bluetooth, Wi-Fi or RPC settings. Offline mode applies to catalogs in this session. Old catalog content versions are retained for recovery.",
 +                (unsigned long long)(available / 1048576), (unsigned long long)(total / 1048576));
 +            ts_message(a, "Storage / support", furi_string_get_cstr(info)); furi_string_free(info);
 +        } else ts_message(a, "No verified entries",
@@ -1848,7 +1860,6 @@ new file mode 100644
 +                    a->page = 0; ts_gh_start(a, GhBrowse);
 +                }
 +            }
-+            else if(!gh_data_supported(node->path)) ts_message(a, "Unsupported file", "Visible for browsing; copy blocked. No ARM FAP, native code, scripts, source or unknown formats are installed.");
 +            else { strcpy(a->github->selected, node->path); a->github->selected_folder = false; ts_gh_confirm(a); }
 +        }
 +        break;
@@ -2027,7 +2038,7 @@ diff --git a/tools/tstore/host_test.c b/tools/tstore/host_test.c
 new file mode 100644
 --- /dev/null
 +++ b/tools/tstore/host_test.c
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,270 @@
 +/* Exercise the actual firmware backend with an in-memory SD and deterministic HTTP.
 + * No physical drive, device, network or firmware flashing is used by these tests.
 + */
@@ -2250,7 +2261,22 @@ new file mode 100644
 +    CHECK(!gh_path_valid("folder/%2e%2e/escape.md") && !gh_path_valid("/absolute.md"));
 +    CHECK(gh_destination_valid("/ext/dolphin") && !gh_destination_valid(TS_ROOT "/cache"));
 +    CHECK(!gh_destination_valid("/ext/folder/../escape") && !gh_destination_valid("C:/sd"));
-+    CHECK(gh_data_supported("remote.ir") && !gh_data_supported("arm.fap") && !gh_data_supported("source.c"));
++    CHECK(!gh_destination_valid("/ext/APPS_DATA/TSTORE/cache"));
++    char owner_query[81];
++    CHECK(gh_owner_query("@denagiu54", owner_query, sizeof(owner_query)) && !strcmp(owner_query, "user:denagiu54 fork:true"));
++    CHECK(gh_owner_query("BruceDevices", owner_query, sizeof(owner_query)) && !strcmp(owner_query, "user:BruceDevices fork:true"));
++    CHECK(!gh_owner_query("owner/repo", owner_query, sizeof(owner_query)));
++    CHECK(!gh_owner_query("name org:other", owner_query, sizeof(owner_query)));
++    CHECK(!gh_owner_query("@", owner_query, sizeof(owner_query)));
++    CHECK(!gh_owner_query("-bad", owner_query, sizeof(owner_query)));
++    CHECK(!gh_owner_query("bad-", owner_query, sizeof(owner_query)));
++    CHECK(!gh_owner_query("denagiu54", owner_query, 8));
++    g->selected_folder = true;
++    const char* all_types[] = {"arm.fap", "firmware.bin", "source.c", "archive.zip", "script.sh", "Makefile", "unknown.custom"};
++    for(size_t i = 0; i < COUNT_OF(all_types); ++i) {
++        GhNode node = {0}; strcpy(node.path, all_types[i]); node.size = 6;
++        CHECK(gh_selected(g, &node));
++    }
 +    CHECK(gh_child("assets", "assets/guide.md") && !gh_child("assets", "assets/nested/guide.md"));
 +    github_fixture = true; http_status = 200; write_failure = NULL; atomic_store(&s->cancel, false);
 +    strcpy(g->query, "data files"); g->job = GhSearch; gh_worker(s, g);
@@ -2261,11 +2287,11 @@ new file mode 100644
 +    g->job = GhPlan; gh_worker(s, g);
 +    CHECK(g->ok && g->node_count == 2); /* symlink/traversal entries rejected */
 +    strcpy(g->selected, "assets"); g->selected_folder = true;
-+    uint64_t bytes; CHECK(gh_selection_count(g, &bytes) == 1 && bytes == 6);
++    uint64_t bytes; CHECK(gh_selection_count(g, &bytes) == 2 && bytes == 12);
 +    strcpy(g->destination, "/ext/downloads/test");
 +    s->result[0] = 0; g->job = GhCopy; gh_worker(s, g);
-+    CHECK(g->ok && g->copied == 1 && find("/ext/downloads/test/assets/guide.md"));
-+    CHECK(!find("/ext/downloads/test/assets/run.py") && find(TS_ROOT "/github-downloads.jsonl"));
++    CHECK(g->ok && g->copied == 2 && find("/ext/downloads/test/assets/guide.md"));
++    CHECK(find("/ext/downloads/test/assets/run.py") && find(TS_ROOT "/github-downloads.jsonl"));
 +    File* staged = storage_file_alloc(s->storage);
 +    CHECK(storage_file_open(staged, TS_ROOT "/downloads/github.part", FSAM_WRITE, FSOM_CREATE_NEW));
 +    CHECK(storage_file_write(staged, "hello\n", 6) == 6); storage_file_close(staged); storage_file_free(staged);
@@ -2275,7 +2301,7 @@ new file mode 100644
 +    CHECK(!gh_publish(s, TS_ROOT "/downloads/github.part", "/ext/downloads/test/assets/failed.md", 6));
 +    CHECK(!find("/ext/downloads/test/assets/failed.md")); write_failure = NULL;
 +    storage_common_remove(s->storage, TS_ROOT "/downloads/github.part");
-+    s->result[0] = 0; gh_worker(s, g); CHECK(g->ok && g->copied == 0 && g->skipped == 1);
++    s->result[0] = 0; gh_worker(s, g); CHECK(g->ok && g->copied == 0 && g->skipped == 2);
 +    g->truncated = true; s->result[0] = 0; gh_worker(s, g); CHECK(!g->ok && strstr(s->result, "truncated"));
 +    gh_free(g);
 +    ts_free(s);
@@ -2409,7 +2435,7 @@ new file mode 100644
 +shutil.copy2(project / "components/tstore/starter_catalog.json", catalog_dir / "starter-catalog.json")
 +shutil.copy2(project / "components/tstore/STARTER-LICENSE.txt", catalog_dir / "STARTER-LICENSE.txt")
 +(catalog_dir / "host-test-result.txt").write_text(
-+    "PASS: 193 assertions; actual catalog/GitHub backends, mocked SD/HTTP; Windows BCrypt SHA-256.\n"
++    "PASS: 213 assertions; actual catalog/GitHub backends, mocked SD/HTTP; Windows BCrypt SHA-256.\n"
 +    "Executed through tools/tstore/run_host_tests.py with user-approved portable Zig 0.13.0.\n", encoding="utf-8")
 +logs = release / "Build-Logs/TStore"
 +logs.mkdir(exist_ok=True)
@@ -2424,15 +2450,15 @@ new file mode 100644
 +    configured_app_partitions=slots,
 +    smallest_app_partition_bytes=min(s["bytes"] for s in slots),
 +    remaining_partition_bytes=min(s["bytes"] for s in slots) - target.stat().st_size,
-+    host_assertions_passed=193, hardware_tests_performed=False,
++    host_assertions_passed=213, hardware_tests_performed=False,
 +    device_flashed=False, connected_sd_modified=False, multiboot_partitions_modified=False,
 +    prior_release_images_preserved=preserved,
 +    source_preservation=json.loads((backup / "source-comparison.json").read_text()),
 +    source_patch=dict(path=str(patch_path), sha256=sha(patch_path)),
-+    github_browser=dict(search="public repositories", per_page=12, listing_nodes=1024, listing_json_limit=524288,
++    github_browser=dict(search="public repositories and owner-qualified queries including forks", per_page=12, listing_nodes=1024, listing_json_limit=524288,
 +        file_limit=16777216, default_destination="/ext/downloads/tstore", overwrite="never; existing files skipped",
 +        integrity="HTTPS + pinned commit + exact size; locally logged SHA256, not publisher verification"),
-+    known_limitations=["data extensions only; native/source/script downloads blocked", "no executable/theme/animation/wallpaper activation",
++    known_limitations=["all GitHub file types copied as data only; catalog installation retains compatibility rules", "no executable/theme/animation/wallpaper activation",
 +        "no verified downloadable games/utilities/educational apps", "Wi-Fi root cause not hardware verified",
 +        "GitHub public API limits; no global code search; folder plan limits", "opaque catalog versions; no chronological version ordering",
 +        "offline mode is session-only", "previous content versions retained", "no real TLS/FAT/radio/UI hardware tests"],

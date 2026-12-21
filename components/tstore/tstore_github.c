@@ -38,16 +38,23 @@ bool gh_repo_valid(const char* repo) {
 bool gh_destination_valid(const char* path) {
     if(strncmp(path, "/ext/", 5) || strlen(path) >= GH_PATH - 82 || !gh_path_valid(path + 5)) return false;
     /* Never permit the browser to modify its own metadata/cache/temp directory. */
-    return strncmp(path, TS_ROOT, strlen(TS_ROOT)) != 0;
+    return strncasecmp(path, TS_ROOT, strlen(TS_ROOT)) != 0;
 }
 
-bool gh_data_supported(const char* path) {
-    const char* ext = strrchr(path, '.');
-    if(!ext) return false;
-    /* Data formats with consumers in this port; never download source/native code. */
-    const char* const supported[] = {".txt", ".md", ".mp3", ".mp4", ".ir", ".nfc", ".rfid", ".sub", ".ibtn", ".fmf", ".bm"};
-    for(size_t i = 0; i < COUNT_OF(supported); ++i) if(!strcasecmp(ext, supported[i])) return true;
-    return false;
+bool gh_owner_query(const char* owner, char* output, size_t capacity) {
+    if(!owner || !output || !capacity) return false;
+    output[0] = 0;
+    if(*owner == '@') owner++;
+    size_t length = strlen(owner);
+    if(!length || length > 39 || owner[0] == '-' || owner[length - 1] == '-') return false;
+    for(size_t i = 0; i < length; ++i) {
+        unsigned char c = owner[i];
+        if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+             (c >= '0' && c <= '9') || c == '-')) return false;
+    }
+    if(length + sizeof("user: fork:true") > capacity) return false;
+    snprintf(output, capacity, "user:%s fork:true", owner);
+    return true;
 }
 
 bool gh_child(const char* prefix, const char* path) {
@@ -58,7 +65,7 @@ bool gh_child(const char* prefix, const char* path) {
 }
 
 bool gh_selected(const TsGithub* g, const GhNode* node) {
-    if(node->folder || !gh_data_supported(node->path)) return false;
+    if(node->folder || !gh_path_valid(node->path)) return false;
     if(!g->selected_folder) return !strcmp(node->path, g->selected);
     size_t n = strlen(g->selected);
     return !n || (!strncmp(node->path, g->selected, n) && node->path[n] == '/');
@@ -257,7 +264,7 @@ static void gh_copy(TsStore* s, TsGithub* g) {
     }
     uint64_t needed, capacity, available;
     unsigned count = gh_selection_count(g, &needed);
-    if(!count) { snprintf(s->result, sizeof(s->result), "No supported data files selected. Code and FAP files are blocked."); return; }
+    if(!count) { snprintf(s->result, sizeof(s->result), "No files selected within the path and size limits."); return; }
     uint32_t largest = 0;
     for(size_t i = 0; i < g->node_count; ++i)
         if(gh_selected(g, &g->nodes[i]) && g->nodes[i].size > largest) largest = g->nodes[i].size;

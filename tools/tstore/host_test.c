@@ -220,7 +220,22 @@ int main(void) {
     CHECK(!gh_path_valid("folder/%2e%2e/escape.md") && !gh_path_valid("/absolute.md"));
     CHECK(gh_destination_valid("/ext/dolphin") && !gh_destination_valid(TS_ROOT "/cache"));
     CHECK(!gh_destination_valid("/ext/folder/../escape") && !gh_destination_valid("C:/sd"));
-    CHECK(gh_data_supported("remote.ir") && !gh_data_supported("arm.fap") && !gh_data_supported("source.c"));
+    CHECK(!gh_destination_valid("/ext/APPS_DATA/TSTORE/cache"));
+    char owner_query[81];
+    CHECK(gh_owner_query("@denagiu54", owner_query, sizeof(owner_query)) && !strcmp(owner_query, "user:denagiu54 fork:true"));
+    CHECK(gh_owner_query("BruceDevices", owner_query, sizeof(owner_query)) && !strcmp(owner_query, "user:BruceDevices fork:true"));
+    CHECK(!gh_owner_query("owner/repo", owner_query, sizeof(owner_query)));
+    CHECK(!gh_owner_query("name org:other", owner_query, sizeof(owner_query)));
+    CHECK(!gh_owner_query("@", owner_query, sizeof(owner_query)));
+    CHECK(!gh_owner_query("-bad", owner_query, sizeof(owner_query)));
+    CHECK(!gh_owner_query("bad-", owner_query, sizeof(owner_query)));
+    CHECK(!gh_owner_query("denagiu54", owner_query, 8));
+    g->selected_folder = true;
+    const char* all_types[] = {"arm.fap", "firmware.bin", "source.c", "archive.zip", "script.sh", "Makefile", "unknown.custom"};
+    for(size_t i = 0; i < COUNT_OF(all_types); ++i) {
+        GhNode node = {0}; strcpy(node.path, all_types[i]); node.size = 6;
+        CHECK(gh_selected(g, &node));
+    }
     CHECK(gh_child("assets", "assets/guide.md") && !gh_child("assets", "assets/nested/guide.md"));
     github_fixture = true; http_status = 200; write_failure = NULL; atomic_store(&s->cancel, false);
     strcpy(g->query, "data files"); g->job = GhSearch; gh_worker(s, g);
@@ -231,11 +246,11 @@ int main(void) {
     g->job = GhPlan; gh_worker(s, g);
     CHECK(g->ok && g->node_count == 2); /* symlink/traversal entries rejected */
     strcpy(g->selected, "assets"); g->selected_folder = true;
-    uint64_t bytes; CHECK(gh_selection_count(g, &bytes) == 1 && bytes == 6);
+    uint64_t bytes; CHECK(gh_selection_count(g, &bytes) == 2 && bytes == 12);
     strcpy(g->destination, "/ext/downloads/test");
     s->result[0] = 0; g->job = GhCopy; gh_worker(s, g);
-    CHECK(g->ok && g->copied == 1 && find("/ext/downloads/test/assets/guide.md"));
-    CHECK(!find("/ext/downloads/test/assets/run.py") && find(TS_ROOT "/github-downloads.jsonl"));
+    CHECK(g->ok && g->copied == 2 && find("/ext/downloads/test/assets/guide.md"));
+    CHECK(find("/ext/downloads/test/assets/run.py") && find(TS_ROOT "/github-downloads.jsonl"));
     File* staged = storage_file_alloc(s->storage);
     CHECK(storage_file_open(staged, TS_ROOT "/downloads/github.part", FSAM_WRITE, FSOM_CREATE_NEW));
     CHECK(storage_file_write(staged, "hello\n", 6) == 6); storage_file_close(staged); storage_file_free(staged);
@@ -245,7 +260,7 @@ int main(void) {
     CHECK(!gh_publish(s, TS_ROOT "/downloads/github.part", "/ext/downloads/test/assets/failed.md", 6));
     CHECK(!find("/ext/downloads/test/assets/failed.md")); write_failure = NULL;
     storage_common_remove(s->storage, TS_ROOT "/downloads/github.part");
-    s->result[0] = 0; gh_worker(s, g); CHECK(g->ok && g->copied == 0 && g->skipped == 1);
+    s->result[0] = 0; gh_worker(s, g); CHECK(g->ok && g->copied == 0 && g->skipped == 2);
     g->truncated = true; s->result[0] = 0; gh_worker(s, g); CHECK(!g->ok && strstr(s->result, "truncated"));
     gh_free(g);
     ts_free(s);

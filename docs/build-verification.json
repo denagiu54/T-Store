@@ -7,8 +7,8 @@
   "project_version": "2.0.0-RGB-Custom",
   "application": {
     "path": "firmware/Flipper-RGB-TStore.bin",
-    "bytes": 3503232,
-    "sha256": "8e22a15813faeb70998b02837a0c4eb87693ffa3df906c7533acce739ca42eeb"
+    "bytes": 3503440,
+    "sha256": "671ee47859e245a0d06b3c0b440a18dac476eff016f41d69b1b7f485d72e4a21"
   },
   "configured_app_partitions": [
     {
@@ -23,8 +23,8 @@
     }
   ],
   "smallest_app_partition_bytes": 6225920,
-  "remaining_partition_bytes": 2722688,
-  "host_assertions_passed": 193,
+  "remaining_partition_bytes": 2722480,
+  "host_assertions_passed": 213,
   "hardware_tests_performed": false,
   "device_flashed": false,
   "connected_sd_modified": false,
@@ -58,10 +58,10 @@
   },
   "source_patch": {
     "path": "patches/TStore.patch",
-    "sha256": "34df67acbc99e7805362ad82948167d38e75a3778a9620b1e74ef9fc35f5684e"
+    "sha256": "066cde04f0a1b78f460887b266278da5a6e724f6978fcd6941cc650d89e83451"
   },
   "github_browser": {
-    "search": "public repositories",
+    "search": "public repositories and owner-qualified queries including forks",
     "per_page": 12,
     "listing_nodes": 1024,
     "listing_json_limit": 524288,
@@ -71,7 +71,7 @@
     "integrity": "HTTPS + pinned commit + exact size; locally logged SHA256, not publisher verification"
   },
   "known_limitations": [
-    "data extensions only; native/source/script downloads blocked",
+    "all GitHub file types copied as data only; catalog installation retains compatibility rules",
     "no executable/theme/animation/wallpaper activation",
     "no verified downloadable games/utilities/educational apps",
     "Wi-Fi root cause not hardware verified",

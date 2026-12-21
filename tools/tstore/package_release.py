@@ -61,7 +61,7 @@ catalog_dir.mkdir(exist_ok=True)
 shutil.copy2(project / "components/tstore/starter_catalog.json", catalog_dir / "starter-catalog.json")
 shutil.copy2(project / "components/tstore/STARTER-LICENSE.txt", catalog_dir / "STARTER-LICENSE.txt")
 (catalog_dir / "host-test-result.txt").write_text(
-    "PASS: 193 assertions; actual catalog/GitHub backends, mocked SD/HTTP; Windows BCrypt SHA-256.\n"
+    "PASS: 213 assertions; actual catalog/GitHub backends, mocked SD/HTTP; Windows BCrypt SHA-256.\n"
     "Executed through tools/tstore/run_host_tests.py with user-approved portable Zig 0.13.0.\n", encoding="utf-8")
 logs = release / "Build-Logs/TStore"
 logs.mkdir(exist_ok=True)
@@ -76,15 +76,15 @@ verification = dict(
     configured_app_partitions=slots,
     smallest_app_partition_bytes=min(s["bytes"] for s in slots),
     remaining_partition_bytes=min(s["bytes"] for s in slots) - target.stat().st_size,
-    host_assertions_passed=193, hardware_tests_performed=False,
+    host_assertions_passed=213, hardware_tests_performed=False,
     device_flashed=False, connected_sd_modified=False, multiboot_partitions_modified=False,
     prior_release_images_preserved=preserved,
     source_preservation=json.loads((backup / "source-comparison.json").read_text()),
     source_patch=dict(path=str(patch_path), sha256=sha(patch_path)),
-    github_browser=dict(search="public repositories", per_page=12, listing_nodes=1024, listing_json_limit=524288,
+    github_browser=dict(search="public repositories and owner-qualified queries including forks", per_page=12, listing_nodes=1024, listing_json_limit=524288,
         file_limit=16777216, default_destination="/ext/downloads/tstore", overwrite="never; existing files skipped",
         integrity="HTTPS + pinned commit + exact size; locally logged SHA256, not publisher verification"),
-    known_limitations=["data extensions only; native/source/script downloads blocked", "no executable/theme/animation/wallpaper activation",
+    known_limitations=["all GitHub file types copied as data only; catalog installation retains compatibility rules", "no executable/theme/animation/wallpaper activation",
         "no verified downloadable games/utilities/educational apps", "Wi-Fi root cause not hardware verified",
         "GitHub public API limits; no global code search; folder plan limits", "opaque catalog versions; no chronological version ordering",
         "offline mode is session-only", "previous content versions retained", "no real TLS/FAT/radio/UI hardware tests"],

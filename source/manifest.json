@@ -1,0 +1,14 @@
+{
+  "archive": "Other-Firmware-TStore-source.zip",
+  "sha256": "45a639479dbb72c0c1c5461e0801f997999d45d2592358895ccf2ade0197e748",
+  "bytes": 36657057,
+  "files": 5192,
+  "excluded": [
+    "build outputs",
+    "IDE metadata",
+    "SD payloads",
+    "managed components (restore using the dependency lockfile)"
+  ],
+  "idf": "5.4.1",
+  "target": "lilygo_t_embed_cc1101"
+}

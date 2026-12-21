@@ -1,91 +1,70 @@
-# T-Store
+<p align="center"><img src="docs/assets/banner.svg" alt="T-Store — GitHub to microSD" width="100%"></p>
 
-**Bruce 1.17 version:** [T-Store for Bruce](bruce/README.md) · [Download T-Store.js](bruce/T-Store.js). This is a separate SD JavaScript app; the Flipper firmware below is unchanged.
+<p align="center"><strong>Find a repo. Pick a file or folder. Copy it straight to your microSD.</strong></p>
+<p align="center"><a href="https://denagiu54.github.io/T-Store/">Downloads &amp; web flasher</a> · <a href="bruce/native/README.md">Bruce build</a> · <a href="docs/OTHER-FIRMWARE.md">Other firmware</a> · <a href="https://github.com/denagiu54/T-Store/issues">Issues &amp; ideas</a></p>
 
-A native GitHub file/folder browser and data store for a custom Flipper Zero ESP32 RGB firmware build, targeting the LilyGO T-Embed CC1101 / ESP32-S3.
+I wanted a way to grab files from GitHub on my T-Embed without going back to a PC, downloading a whole repository, and sorting out what belongs on the SD card. T-Store lets you browse a repo on the device and take just what you need.
 
-**Experimental: compiled and host-tested, but not tested on the physical device.** This repository contains the T-Store add-on source, an integration patch and an application-only firmware image. It is not a standalone copy of the complete parent firmware source tree.
+Built for **LilyGO T-Embed CC1101 Plus · ESP32-S3 · 16 MB flash · 8 MB PSRAM**, with rotary encoder navigation. These are custom firmware builds, not official Bruce releases or firmware for a physical Flipper Zero.
 
-## What it does
+## What you can do
 
-Connect through the firmware's existing Wi-Fi menu, then open **Apps → T-Store**:
+- Search public GitHub repositories, search by a username or organization, or open `owner/repo` directly.
+- Browse folders and choose a file or folder to copy to an SD destination.
+- Copy any file type, including scripts, source, archives, binaries and files without an extension. Copying is data transfer; T-Store never automatically runs, extracts or flashes downloaded files.
+- Keep existing destination files. Downloads use HTTPS, temporary files and integrity records.
+- Use public repositories without a GitHub access token. Normal GitHub hosting and API limits still apply.
 
-1. Choose **Search GitHub**, or enter a public repository as `owner/repo`.
-2. Browse the repository's folders.
-3. Choose an SD destination, such as `/ext/infrared` or `/ext/downloads/tstore`.
-4. Select a file, or enter a folder and choose **Copy this folder to SD**.
-5. Review the selection, destination, pinned revision and byte count, then confirm.
+Connect through your firmware's Wi-Fi menu first. In the native Bruce build, open **JS Interpreter → T-Store**. In the other firmware build, open **Apps → T-Store**.
 
-You can copy a single selected file or folder; the whole repository is not required. Folder copies include supported data files in that folder and its subfolders. Files are staged temporarily, progress is displayed and Back cancels the download. Existing destination files are skipped, never overwritten. Completed copies remain if a later copy fails or is cancelled.
+## Choose the right version
 
-Turn the rotary encoder to navigate, click to select and use Back to return. Native firmware menus, text entry, scrolling text and loading views are reused.
+| Version | What it is | File / folder limits | Status |
+|---|---|---|---|
+| [Bruce native](bruce/native/README.md) | Custom Bruce 1.17 with a bundled JS interface and native streaming APIs | Up to 2 GiB minus 1 byte per file; no 64-file folder-plan cap; depth limited to 32 | User reported GitHub operation working after the PSRAM TLS fix. Wider hardware testing remains. **Too large for the stock app slot.** |
+| [Stock Bruce JS app](bruce/README.md) | Lightweight script for stock Bruce 1.17 | 96 KiB per file, 64 files per copy plan, 256 listing nodes | Kept as the small-file alternative. It does not have the native build's latest owner/all-file UI. |
+| [Other firmware](docs/OTHER-FIRMWARE.md) | Existing custom ESP32 RGB firmware with native Apps-menu integration | Nonempty files up to 16 MiB; 1,024 listing/plan nodes; 512 KiB listing JSON | Owner search and all-file copying built; 213 backend assertions pass. Physical hardware tests remain. |
 
-The separate catalog store supports featured items, search, eight-entry pages, public HTTPS JSON repositories, offline catalog caches, verified installations, installed items, update detection and uninstall.
+The native Bruce build streams data outside the JS heap, keeps a saved copy job and can resume partial downloads. Its 1 GiB folder handling has been exercised with simulated transfers, **not a physical 1 GiB download**. The other firmware keeps its existing catalog browser, repository manager, installed list and updates alongside direct GitHub browsing. Its catalog installer still enforces the formats that firmware understands.
 
-## Formats and limits
+## Why a firmware fork instead of just a JS app?
 
-Direct GitHub copies permit `.txt`, `.md`, `.mp3`, `.mp4`, `.ir`, `.nfc`, `.rfid`, `.sub`, `.ibtn`, `.fmf` and `.bm` data. A copied file is **not** automatically executed or activated. Source code, scripts, `.fap` packages, native binaries and unknown extensions are blocked. Symlinks and submodules are not followed. Copying is not a claim that a particular file is compatible with this firmware or licensed for your intended use.
+The interface **is** JavaScript. The part that needed firmware changes is the download engine.
 
-- Public repository search and browsing require no GitHub token. Public API limits apply.
-- Search covers repository names/descriptions, not global code/file-content search.
-- Directory listings load on demand. A folder plan is limited to 1,024 nodes and 512 KiB of JSON; oversized or truncated plans are rejected. Select a smaller folder if needed.
-- Individual files are limited to 16 MiB. Names use bounded portable ASCII segments.
-- Default destination: `/ext/downloads/tstore`. Destination changes are session-only.
-- GitHub copies use HTTPS, a pinned commit and exact-size checks, with local SHA-256 transfer records. These local hashes are not publisher-provided integrity verification.
-- GitHub browsing is online-only. The separate catalog mode has offline caches and requires publisher SHA-256 values for installation.
-- Direct file copies are not catalog packages and do not enter the catalog Installed/Updates/Uninstall database.
+Stock Bruce 1.17's JavaScript HTTP API buffers responses in memory. It doesn't expose the controls T-Store needs to stream large files straight to SD, keep resumable partial downloads, cancel a transfer while waiting for data, or do the native integrity and storage checks used here. Raising a JS limit would not add those capabilities.
 
-Catalog installation currently supports MP3 files and plain-text TXT/MD collections. Executable applications, game packages and automatic theme/animation/wallpaper activation are not implemented. See [component documentation](components/tstore/README.md) for the catalog schema, supported behavior and limits.
+The fork adds a small native bridge for those operations and a task-scoped PSRAM allocator for T-Store's TLS connections. Certificate verification and the full CA bundle stay enabled. The trusted interface script is bundled into the firmware; downloaded scripts are never loaded by T-Store. The separate JS-only version above remains available if you only need small files on stock firmware.
 
-## Firmware download
+## Downloads and flashing
 
-[Download application image: Flipper-RGB-TStore.bin](firmware/Flipper-RGB-TStore.bin)
+Use the [download page](https://denagiu54.github.io/T-Store/) or browse [Bruce images](bruce/native/firmware/) and [other firmware images](firmware/). Exact sizes, hashes, tests and limitations are in [Bruce verification](bruce/native/verification.json), [other firmware verification](docs/build-verification.json), and [SHA256SUMS.txt](SHA256SUMS.txt).
 
-| Build | Value |
-|---|---|
-| Board target | `lilygo_t_embed_cc1101` |
-| Chip | ESP32-S3 |
-| ESP-IDF | Exactly v5.4.1 |
-| Flash configuration | 16 MiB |
-| Application image | 3,503,232 bytes |
-| Configured application slot | 6,225,920 bytes |
-| Remaining configured slot space | 2,722,688 bytes |
-| Host validation | 193 assertions passed |
-| SHA-256 | `8e22a15813faeb70998b02837a0c4eb87693ffa3df906c7533acce739ca42eeb` |
+**Bruce's current native image is 4,710,160 bytes. Its configured stock application slot is 4,653,056 bytes: it exceeds that slot by 57,104 bytes.** Booting it on one multiboot device does not establish that it fits every device. Do not write it into a stock-size slot.
 
-[Checksums](firmware/SHA256SUMS.txt) · [Build verification](docs/build-verification.json)
+The other firmware image is 3,503,440 bytes against its configured 6,225,920-byte slot, leaving 2,722,480 bytes. Your actual device layout still needs checking.
 
-This is an **application-only** image. It does not contain a merged bootloader/partition-table image. The size of an existing device's multiboot slot has not been verified. This project did not flash the device, modify its SD card or change its multiboot partitions. Do not treat the configured build layout as proof of the layout on your device.
+The [experimental web flasher](https://denagiu54.github.io/T-Store/#flash) uses a pinned local copy of Espressif's `esptool-js` 0.7.1. It reads and checks the existing partition table, protects factory/launcher slots, requires a selected-slot backup, writes only a fitting OTA app slot, and verifies the image by reading it back. It does not rewrite the bootloader, partition table, NVS or boot-selection data. Secure Boot, flash encryption and Secure Download Mode are not supported or disabled. **Its USB flashing flow is not hardware-tested.** See [web-flasher notes](docs/WEB-FLASHER.md).
 
-## Source integration
+All images are application-only. There is no merged factory image in the downloads. This project did not flash the development device or modify its connected SD card or multiboot partitions.
 
-The parent project is [Sor3nt/Flipper-Zero-ESP32-Port](https://github.com/Sor3nt/Flipper-Zero-ESP32-Port). This build was made from an existing custom RGB source tree; it is not guaranteed to apply to an arbitrary upstream revision.
+## Build, source and checks
 
-- [T-Store component](components/tstore/): application, GitHub browser, catalog backend and native UI.
-- [Integration patch](patches/TStore.patch): component, helper tools, FAM registration, CMake dependency and Apps-menu integration.
-- [Host tests](tools/tstore/host_test.c): compile the actual backends with in-memory SD and deterministic HTTP mocks.
+- **Bruce:** based on [BruceDevices/firmware](https://github.com/BruceDevices/firmware) tag `1.17`, commit `2b6ba4d490bfcf94ce2574c6154537dbd5838c3d`. [Source overlay and integration patch](bruce/native/source/README.md), [build notes](bruce/native/BUILD.md), [dependency versions](bruce/native/dependencies.json). The original optimization settings and firmware features were retained; normal radio driver validation is retained.
+- **Other firmware:** based on an existing custom RGB source from [Sor3nt/Flipper-Zero-ESP32-Port](https://github.com/Sor3nt/Flipper-Zero-ESP32-Port). [Source archive](source/Other-Firmware-TStore-source.zip), [archive manifest](source/manifest.json), [integration patch](patches/TStore.patch), [component documentation](components/tstore/README.md). Requires ESP-IDF **5.4.1** and target `lilygo_t_embed_cc1101`. Existing RGB, Bluetooth and RPC source modules were preserved; this is not a hardware regression guarantee.
+- **Tests:** native Bruce copy/resume/failure and owner-search UI tests; an actual MicroQuickJS runtime smoke test with a 512,000-byte heap; native path, range, framing, projection and TLS allocator tests. Other firmware: 213 actual-backend assertions against mocked SD/HTTP. Web flasher: partition, protected-device, consent, single-slot write and read-back policy tests. No test opens a physical serial port.
 
-Use a copy or branch of your matching custom RGB source. Review and dry-run the integration patch before applying it:
+To check the web flasher locally, run `node tools/test-webflasher.mjs`, then serve `docs/` using a local HTTP server. [Source and build notes](docs/OTHER-FIRMWARE.md) distinguish host checks from hardware checks.
 
-```sh
-git apply --check --ignore-space-change /path/to/T-Store/patches/TStore.patch
-git apply --ignore-space-change /path/to/T-Store/patches/TStore.patch
-```
+## Questions, ideas and firmware changes
 
-The patch already includes the new component and tools; do not apply it and then overwrite those files with a different version. Build the resulting parent firmware with **ESP-IDF v5.4.1**, `IDF_TARGET=esp32s3` and `FLIPPER_BOARD=lilygo_t_embed_cc1101`, using a separate build directory. Retain any existing ESP-IDF installation and existing firmware backups. The code targets this ESP32 port's APIs, not stock ARM Flipper firmware.
+Post questions and suggestions in the project comments or [open a GitHub issue](https://github.com/denagiu54/T-Store/issues). For a problem, include your board, build, what you selected, and the exact error text. Please leave Wi-Fi passwords and other credentials out of reports.
 
-The existing RGB settings, Bluetooth, RPC and Wi-Fi source modules were preserved. Of 5,181 preexisting source files, only FAM configuration, main CMake registration and the Apps-menu entry point changed. Source preservation does not establish hardware regression compatibility.
+If there's something you'd like changed in Bruce—or something in another firmware that gets in your way—tell me the board, firmware version and how you'd like it to work. I'm happy to look at custom changes and feature ideas. I can't promise every request, but clear examples help.
 
-## Validation and known issues
+You can find my other projects, and the ones I work on next, at **[github.com/denagiu54](https://github.com/denagiu54)**.
 
-193 host assertions cover catalog and GitHub parsing, download failure handling, path validation, source/symlink rejection, selected folder copying, exclusive new-file publication, existing-file skips, cancellation, receipts and rollback. Read-only live GitHub checks verified public search, branch/ref resolution, directory listing and recursive folder listing. Host tests do not test the physical radio, UI, FAT storage driver or ESP32 TLS connection.
+## Credits and licensing
 
-The existing Wi-Fi menu can report **No networks found** for initialization/scan errors as well as an empty result. Its root cause has not been reproduced or fixed on hardware. T-Store requires an already-connected Wi-Fi service and does not change Bluetooth/RPC settings. The parent Wi-Fi service's existing Bluetooth shutdown/restore policy remains unchanged; simultaneous BLE/Wi-Fi operation is not claimed.
+Bruce is by the [Bruce Devices contributors](https://github.com/BruceDevices/firmware); its AGPL-3.0 license is retained in [bruce/native/LICENSE](bruce/native/LICENSE). The other firmware's upstream authors and notices remain in its source archive. The web-flasher code is AGPL-3.0-or-later; its pinned Espressif `esptool-js` dependency is Apache-2.0, with bundled dependency notices retained under [docs/vendor](docs/vendor/).
 
-Hardware testing is still required for boot, encoder input, RGB settings persistence, Bluetooth/RPC regression, real HTTPS transfers, SD removal/full conditions, media playback, cancellation during stalls and power-loss recovery. A power cut during final file publication can leave a partial destination; subsequent attempts preserve/skip that file instead of overwriting it automatically.
-
-## Starter content and licensing
-
-The catalog includes three pinned CC0 resources from [DURU-AI CC0 BGM](https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/tree/21f08fd3e3e63454e6993666ae48a45ab7db60cc): an original MP3 track, its creator guide and the CC0 license. [The upstream license notice](components/tstore/STARTER-LICENSE.txt) is retained. The MP3 is fetched only when explicitly selected; its recording is not bundled into this repository.
-
-No blanket license for the parent firmware or unrelated upstream content is granted by this repository. Preserve the applicable upstream notices and review the licensing of any files you choose to copy from GitHub.
+The other firmware's starter catalog pins three CC0 resources from [DURU-AI CC0 BGM](https://github.com/uncle-sheepsky/duru-ai-cc0-bgm/tree/21f08fd3e3e63454e6993666ae48a45ab7db60cc); [the license notice](components/tstore/STARTER-LICENSE.txt) is retained. Downloaded GitHub content keeps its own license. A file being downloadable does not establish that it will work on your firmware.

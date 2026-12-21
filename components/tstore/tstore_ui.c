@@ -19,8 +19,8 @@ typedef enum {TsHome, TsList, TsRepos, TsRepoActions, TsSettings, TsItemActions,
 enum {TsNextPage = 1000, TsPrevPage, TsRefresh, TsAddRepo, TsEditRepo, TsRemoveRepo,
       TsInstall, TsRemove, TsOpen, TsDetails, TsOffline, TsInfo, TsSaveText = 2000,
       TsConfirm, TsButtonBack, TsButtonMore};
-enum {TsGhSearch = 3000, TsGhOpen, TsGhDestination, TsGhFolder, TsGhNext, TsGhPrev, TsGhCopy};
-typedef enum {TsEditCatalog, TsEditGhSearch, TsEditGhRepo, TsEditGhDestination} TsEdit;
+enum {TsGhSearch = 3000, TsGhOpen, TsGhDestination, TsGhFolder, TsGhNext, TsGhPrev, TsGhCopy, TsGhOwner};
+typedef enum {TsEditCatalog, TsEditGhSearch, TsEditGhRepo, TsEditGhDestination, TsEditGhOwner} TsEdit;
 
 static const char* const ts_categories[] = {
     "Featured", "Search catalogs", "Applications", "Games", "Themes", "Animations",
@@ -114,6 +114,7 @@ static void ts_menu_build(TsApp* a) {
     case TsHome:
         submenu_set_header(a->menu, "T-Store");
         ts_menu_add(a, "Search GitHub", TsGhSearch);
+        ts_menu_add(a, "Search by owner", TsGhOwner);
         ts_menu_add(a, "Open GitHub owner/repo", TsGhOpen);
         ts_menu_add(a, "Choose SD destination", TsGhDestination);
         for(size_t i = 0; i < COUNT_OF(ts_categories); ++i) ts_menu_add(a, ts_categories[i], i);
@@ -192,7 +193,7 @@ static void ts_menu_build(TsApp* a) {
             if(!gh_child(a->github->prefix, node->path)) continue;
             if(matches++ / 10 != a->page) continue;
             const char* name = strrchr(node->path, '/'); name = name ? name + 1 : node->path;
-            char label[120]; snprintf(label, sizeof(label), "%s%.80s", node->folder ? "[+] " : gh_data_supported(name) ? "" : "[blocked] ", name);
+            char label[120]; snprintf(label, sizeof(label), "%s%.80s", node->folder ? "[+] " : "", name);
             ts_menu_add(a, label, (uint32_t)i + 10000);
         }
         if(a->page) ts_menu_add(a, "Previous files", TsPrevPage);
@@ -251,7 +252,7 @@ static void ts_gh_confirm(TsApp* a) {
         ts_message(a, "Folder too large", "The listing exceeds the GitHub/device limit. Select a smaller folder or individual files."); return;
     }
     uint64_t bytes; unsigned count = gh_selection_count(a->github, &bytes);
-    if(!count) { ts_message(a, "Nothing to copy", "No supported data files. Executable packages, source code and unsupported formats are blocked."); return; }
+    if(!count) { ts_message(a, "Nothing to copy", "No files selected within the path and size limits."); return; }
     FuriString* text = furi_string_alloc_printf(
         "Repository: %s\nRevision: %s\nSelected: %s\n%u data file(s), %llu bytes\nDestination: %s\n\nCopies the selected file/folder from GitHub without a catalog. Existing files are skipped. Code is never run. Compatibility and licensing are not verified. HTTPS pins the revision; SHA-256 is recorded after transfer, not checked against a publisher-provided hash. Cancellation retains completed files.",
         a->github->repo, a->github->commit, a->github->selected[0] ? a->github->selected : "/",
@@ -299,11 +300,11 @@ static bool ts_event(void* ctx, uint32_t event) {
     TsApp* a = ctx;
     if(a->waiting) return true;
     if(event == TsButtonBack) { ts_menu_build(a); return true; }
-    if(event == TsGhSearch || event == TsGhOpen || event == TsGhDestination) {
-        a->edit = event == TsGhSearch ? TsEditGhSearch : event == TsGhOpen ? TsEditGhRepo : TsEditGhDestination;
+    if(event == TsGhSearch || event == TsGhOpen || event == TsGhDestination || event == TsGhOwner) {
+        a->edit = event == TsGhSearch ? TsEditGhSearch : event == TsGhOwner ? TsEditGhOwner : event == TsGhOpen ? TsEditGhRepo : TsEditGhDestination;
         snprintf(a->input, sizeof(a->input), "%s", event == TsGhDestination ? a->github->destination : "");
-        ts_keyboard_show(a, event == TsGhSearch ? "Search public GitHub repos" : event == TsGhOpen ? "GitHub owner/repo" : "SD destination /ext/...",
-            event == TsGhSearch ? sizeof(a->github->query) : event == TsGhOpen ? sizeof(a->github->repo) : sizeof(a->github->destination));
+        ts_keyboard_show(a, event == TsGhSearch ? "Search public GitHub repos" : event == TsGhOwner ? "GitHub username or organization" : event == TsGhOpen ? "GitHub owner/repo" : "SD destination /ext/...",
+            event == TsGhOwner ? 41 : event == TsGhSearch ? sizeof(a->github->query) : event == TsGhOpen ? sizeof(a->github->repo) : sizeof(a->github->destination));
         return true;
     }
     if(event == TsConfirm) {
@@ -334,6 +335,10 @@ static bool ts_event(void* ctx, uint32_t event) {
             if(edit == TsEditGhSearch) {
                 snprintf(a->github->query, sizeof(a->github->query), "%.80s", a->input);
                 a->github->search_page = 1; ts_gh_start(a, GhSearch);
+            } else if(edit == TsEditGhOwner) {
+                if(!gh_owner_query(a->input, a->github->query, sizeof(a->github->query)))
+                    ts_message(a, "Invalid owner", "Enter a GitHub username or organization, optionally starting with @. Do not enter a URL or owner/repository.");
+                else { a->github->search_page = 1; ts_gh_start(a, GhSearch); }
             } else if(edit == TsEditGhRepo) {
                 if(!gh_repo_valid(a->input)) ts_message(a, "Invalid repository", "Enter owner/repository, for example flipperdevices/flipperzero-firmware.");
                 else { strcpy(a->github->repo, a->input); ts_gh_start(a, GhTree); }
@@ -377,7 +382,7 @@ static bool ts_event(void* ctx, uint32_t event) {
             uint64_t total = 0, available = 0;
             storage_common_fs_info(a->store->storage, "/ext", &total, &available);
             FuriString* info = furi_string_alloc_printf(
-                "SD free: %llu MiB / %llu MiB\nMetadata: " TS_ROOT "\nSupported: MP3 via Streaming; TXT/MD via T-Store reader. Hardware playback untested. ARM/ESP FAP, scripts, archives, theme and animation packs are blocked. Downloads require an existing Wi-Fi connection; T-Store does not change Bluetooth, Wi-Fi or RPC settings. Offline mode applies to this session. Old content versions are retained for recovery.",
+                "SD free: %llu MiB / %llu MiB\nMetadata: " TS_ROOT "\nCatalog opening: MP3 via Streaming; TXT/MD via T-Store reader. Hardware playback untested. GitHub browser: all file types copy as data, never executed, flashed or activated. Copying does not establish compatibility. Downloads require an existing Wi-Fi connection; T-Store does not change Bluetooth, Wi-Fi or RPC settings. Offline mode applies to catalogs in this session. Old catalog content versions are retained for recovery.",
                 (unsigned long long)(available / 1048576), (unsigned long long)(total / 1048576));
             ts_message(a, "Storage / support", furi_string_get_cstr(info)); furi_string_free(info);
         } else ts_message(a, "No verified entries",
@@ -459,7 +464,6 @@ static bool ts_event(void* ctx, uint32_t event) {
                     a->page = 0; ts_gh_start(a, GhBrowse);
                 }
             }
-            else if(!gh_data_supported(node->path)) ts_message(a, "Unsupported file", "Visible for browsing; copy blocked. No ARM FAP, native code, scripts, source or unknown formats are installed.");
             else { strcpy(a->github->selected, node->path); a->github->selected_folder = false; ts_gh_confirm(a); }
         }
         break;

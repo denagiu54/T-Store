@@ -1,0 +1,35 @@
+{
+  "file": "Bruce-1.17-TStore-Owner-AllFiles-3a6e9e10ec8a-app.bin",
+  "sha256": "3a6e9e10ec8a5add4b47736eb7d654a37182bc9dbec752c9d1315db36d7d253a",
+  "bytes": 4710160,
+  "stock_partition_bytes": 4653056,
+  "exceeds_stock_partition_bytes": 57104,
+  "status": "Diagnostic build; does not fit configured stock application partition. Actual multiboot slot capacity unverified. Do not flash into stock slot.",
+  "changes": [
+    "Search by owner for users and organizations, optional leading @, paginated results including forks",
+    "Removed extension restrictions from UI and native downloader; all repository file types copied as data",
+    "Retained PSRAM TLS fix, CA verification, path validation, integrity checks, cancellation, resume and existing-file protection"
+  ],
+  "tests": [
+    "137-file mock folder including former blocked extensions",
+    "Actual UI confirms individual binaries, archives, source and extensionless files",
+    "Owner pagination, optional @ and invalid input tests",
+    "Public GitHub owner queries for denagiu54 and BruceDevices verified",
+    "MicroQuickJS actual app with 512000-byte heap and simulated 1 GiB traversal",
+    "Core path and HTTP framing tests",
+    "Latest generated app found byte-for-byte inside image"
+  ],
+  "limitations": [
+    "New owner and unrestricted-file features need device testing",
+    "External LFS objects and release-page downloads unsupported",
+    "Conservative ASCII path policy retained",
+    "Existing upstream display/BLE LTO and audio codec warnings remain"
+  ],
+  "app_sha256": "4a57243b318199821cf569561fd87e6c41267835a0589b944b83acc1ad9eaef3",
+  "upstream": "https://github.com/BruceDevices/firmware",
+  "upstreamTag": "1.17",
+  "upstreamCommit": "2b6ba4d490bfcf94ce2574c6154537dbd5838c3d",
+  "radioDriverValidation": "Normal radio driver validation retained; upstream bypass excluded",
+  "optimization": "Original board -O2 and SDK -Os settings; no size-reduction override",
+  "deviceReport": "User reported Wi-Fi/GitHub operation working on their device after PSRAM TLS fix; broader acceptance testing not performed"
+}

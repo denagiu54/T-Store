@@ -1,0 +1,12 @@
+{
+  "test": "Desktop public GitHub interoperability; system CA verification enabled",
+  "repo": "BruceDevices/firmware",
+  "commit": "2b6ba4d490bfcf94ce2574c6154537dbd5838c3d",
+  "file": "LICENSE",
+  "bytes": 34523,
+  "gitBlobSha": "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+  "sha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+  "rangeStatus": 206,
+  "requestHeaders": "Native User-Agent/Accept profile; identity encoding",
+  "esp32HardwareTest": false
+}

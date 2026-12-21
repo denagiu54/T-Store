@@ -1,0 +1,14 @@
+name: Idea or firmware change
+description: Suggest a T-Store feature or a change to Bruce / another firmware
+body:
+  - type: input
+    id: setup
+    attributes:
+      label: Board and firmware version
+  - type: textarea
+    id: change
+    attributes:
+      label: What would you like to work differently?
+      description: A concrete example helps. Requests will be reviewed; not every change can be promised.
+    validations:
+      required: true

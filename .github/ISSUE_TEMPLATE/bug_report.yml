@@ -1,0 +1,27 @@
+name: Bug report
+description: Something went wrong in T-Store
+body:
+  - type: input
+    id: board
+    attributes:
+      label: Board and hardware revision
+      placeholder: LilyGO T-Embed CC1101 Plus
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Firmware / T-Store build
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you select, and what happened?
+      description: Include the public repository/path if relevant and the exact error. Do not include passwords or tokens.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
