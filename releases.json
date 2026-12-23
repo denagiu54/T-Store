@@ -3,6 +3,18 @@
   "target": "LilyGO T-Embed CC1101 Plus / ESP32-S3 / 16 MB flash / 8 MB PSRAM",
   "releases": [
     {
+      "id": "dbruce",
+      "name": "Dbruce 1.17 + T-Shop",
+      "badge": "WINTER EDITION / CUSTOM BRUCE",
+      "summary": "Direct T-Shop menu, pinned repositories, saved copy status and SD capacity, with native resumable GitHub downloads.",
+      "url": "https://raw.githubusercontent.com/denagiu54/T-Store/main/dbruce/firmware/Dbruce-1.17-e23eecfed800-app.bin",
+      "bytes": 4713824,
+      "sha256": "e23eecfed800d1de72fac5a500f67b2c94d87108d7afe32a36747c599c1d2f4c",
+      "partitionBytes": 4653056,
+      "remainingBytes": -60768,
+      "note": "Diagnostic: does not fit the configured stock app slot. Requires a verified larger existing OTA slot. Hardware and USB flashing are untested."
+    },
+    {
       "id": "bruce",
       "name": "Bruce 1.17 + T-Store",
       "badge": "CUSTOM BRUCE / DIAGNOSTIC",

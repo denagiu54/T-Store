@@ -1,0 +1,39 @@
+{
+  "name": "Dbruce",
+  "version": "1.17",
+  "upstream": "https://github.com/BruceDevices/firmware",
+  "upstreamTag": "1.17",
+  "upstreamCommit": "2b6ba4d490bfcf94ce2574c6154537dbd5838c3d",
+  "target": "lilygo-t-embed-cc1101",
+  "applicationOnly": true,
+  "firmware": "firmware/Dbruce-1.17-e23eecfed800-app.bin",
+  "bytes": 4713824,
+  "sha256": "e23eecfed800d1de72fac5a500f67b2c94d87108d7afe32a36747c599c1d2f4c",
+  "partitionBytes": 4653056,
+  "remainingPartitionBytes": -60768,
+  "hardwareTested": false,
+  "flashed": false,
+  "connectedSdModified": false,
+  "partitionTableChanged": false,
+  "tests": [
+    "Actual JS/native-bridge mocks: 137 files, simulated 1 GiB, pause/failure/restart",
+    "Owner search, pagination, all extension types, saved status, KiB-based SD capacity and persistent pins",
+    "Pinned MicroQuickJS 0.0.6: actual app with 512000-byte heap",
+    "Web flasher production policy: bounds, security refusal, consent, backup, readback"
+  ],
+  "limitations": [
+    "Application exceeds stock slot if remainingPartitionBytes is negative; existing larger slot must be verified",
+    "Physical encoder, display, Wi-Fi/TLS, SD copy and USB flasher tests remain",
+    "Existing upstream build warnings remain; no attack module upgrades",
+    "GitHub rate limits, no external Git LFS objects or release-page downloads"
+  ],
+  "changes": [
+    "Direct T-Shop main-menu entry with original storefront icon",
+    "Dbruce firmware version and menu title",
+    "Pinned repositories with persistent commit snapshots",
+    "T-Shop saved copy-status view",
+    "SD capacity and destination view",
+    "Firmware-focused winter website"
+  ],
+  "interface": "Existing Bruce carousel and grid, respecting saved themes. No Vandeta crown, branding or code copied."
+}

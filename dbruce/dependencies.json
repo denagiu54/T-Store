@@ -1,0 +1,407 @@
+[
+  {
+    "directory": "contrib-piohome",
+    "metadata": {
+      "type": "tool",
+      "name": "contrib-piohome",
+      "version": "3.4.4",
+      "spec": {
+        "owner": "pioarduino",
+        "id": null,
+        "name": "contrib-piohome",
+        "requirements": null,
+        "uri": "https://github.com/pioarduino/registry/releases/download/0.0.1/contrib-piohome-3.4.4.tar.gz"
+      }
+    }
+  },
+  {
+    "directory": "framework-arduinoespressif32",
+    "metadata": {
+      "type": "tool",
+      "name": "framework-arduinoespressif32",
+      "version": "3.3.9",
+      "spec": {
+        "owner": "espressif",
+        "id": null,
+        "name": "framework-arduinoespressif32",
+        "requirements": null,
+        "uri": "https://github.com/espressif/arduino-esp32/releases/download/3.3.9/esp32-core-3.3.9.tar.xz"
+      }
+    }
+  },
+  {
+    "directory": "framework-arduinoespressif32-libs",
+    "metadata": {
+      "type": "tool",
+      "name": "framework-arduinoespressif32-libs",
+      "version": "5.5.4+sha.735507283d",
+      "spec": {
+        "owner": "espressif",
+        "id": null,
+        "name": "framework-arduinoespressif32-libs",
+        "requirements": null,
+        "uri": "https://github.com/bmorcelli/esp32-arduino-lib-builder/releases/download/builds/main_esp32-arduino-libs-20260826-181233.tar.gz"
+      }
+    }
+  },
+  {
+    "directory": "tool-esp-rom-elfs",
+    "metadata": {
+      "type": "tool",
+      "name": "tool-esp-rom-elfs",
+      "version": "2024.10.11",
+      "spec": {
+        "owner": null,
+        "id": null,
+        "name": "tool-esp-rom-elfs",
+        "requirements": null,
+        "uri": "isolated-local-tool-install"
+      }
+    }
+  },
+  {
+    "directory": "tool-esptoolpy",
+    "metadata": {
+      "type": "tool",
+      "name": "tool-esptoolpy",
+      "version": "5.3.0",
+      "spec": {
+        "owner": null,
+        "id": null,
+        "name": "tool-esptoolpy",
+        "requirements": null,
+        "uri": "isolated-local-tool-install"
+      }
+    }
+  },
+  {
+    "directory": "tool-scons",
+    "metadata": {
+      "type": "tool",
+      "name": "tool-scons",
+      "version": "4.41101.0",
+      "spec": {
+        "owner": "platformio",
+        "id": null,
+        "name": "tool-scons",
+        "requirements": null,
+        "uri": "https://github.com/pioarduino/scons/releases/download/4.11.1/scons-local-4.11.1.tar.gz"
+      }
+    }
+  },
+  {
+    "directory": "tool-xtensa-esp-elf-gdb",
+    "metadata": {
+      "type": "tool",
+      "name": "tool-xtensa-esp-elf-gdb",
+      "version": "17.1.0+20260402",
+      "spec": {
+        "owner": null,
+        "id": null,
+        "name": "tool-xtensa-esp-elf-gdb",
+        "requirements": null,
+        "uri": "isolated-local-tool-install"
+      }
+    }
+  },
+  {
+    "directory": "toolchain-xtensa-esp-elf",
+    "metadata": {
+      "type": "tool",
+      "name": "toolchain-xtensa-esp-elf",
+      "version": "14.2.0+20260121",
+      "spec": {
+        "owner": null,
+        "id": null,
+        "name": "toolchain-xtensa-esp-elf",
+        "requirements": null,
+        "uri": "isolated-local-tool-install"
+      }
+    }
+  },
+  {
+    "directory": "Adafruit Si4713 Library",
+    "metadata": {
+      "type": "library",
+      "name": "Adafruit Si4713 Library",
+      "version": "1.2.3",
+      "spec": {
+        "owner": "adafruit",
+        "id": 756,
+        "name": "Adafruit Si4713 Library",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "AnimatedGIF",
+    "metadata": {
+      "type": "library",
+      "name": "AnimatedGIF",
+      "version": "2.2.3",
+      "spec": {
+        "owner": "bitbank2",
+        "id": 10952,
+        "name": "AnimatedGIF",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "ArduinoJson",
+    "metadata": {
+      "type": "library",
+      "name": "ArduinoJson",
+      "version": "7.4.3",
+      "spec": {
+        "owner": "bblanchon",
+        "id": 64,
+        "name": "ArduinoJson",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "AsyncTCP",
+    "metadata": {
+      "type": "library",
+      "name": "AsyncTCP",
+      "version": "3.6.1",
+      "spec": {
+        "owner": "esp32async",
+        "id": 18273,
+        "name": "AsyncTCP",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "ESP32Time",
+    "metadata": {
+      "type": "library",
+      "name": "ESP32Time",
+      "version": "2.0.6",
+      "spec": {
+        "owner": "fbiego",
+        "id": 11703,
+        "name": "ESP32Time",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "ESP8266Audio",
+    "metadata": {
+      "type": "library",
+      "name": "ESP8266Audio",
+      "version": "2.4.3",
+      "spec": {
+        "owner": "earlephilhower",
+        "id": 1964,
+        "name": "ESP8266Audio",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "ESP8266SAM",
+    "metadata": {
+      "type": "library",
+      "name": "ESP8266SAM",
+      "version": "1.1.0",
+      "spec": {
+        "owner": "earlephilhower",
+        "id": 2885,
+        "name": "ESP8266SAM",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "ESPAsyncWebServer",
+    "metadata": {
+      "type": "library",
+      "name": "ESPAsyncWebServer",
+      "version": "3.12.1",
+      "spec": {
+        "owner": "esp32async",
+        "id": 18274,
+        "name": "ESPAsyncWebServer",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "FastLED",
+    "metadata": {
+      "type": "library",
+      "name": "FastLED",
+      "version": "3.10.3",
+      "spec": {
+        "owner": "fastled",
+        "id": 126,
+        "name": "FastLED",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "FFT",
+    "metadata": {
+      "type": "library",
+      "name": "FFT",
+      "version": "0.0.1",
+      "spec": {
+        "owner": "tinyu-zhao",
+        "id": 12741,
+        "name": "FFT",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "JPEGDecoder",
+    "metadata": {
+      "type": "library",
+      "name": "JPEGDecoder",
+      "version": "2.0.0",
+      "spec": {
+        "owner": "bodmer",
+        "id": 1467,
+        "name": "JPEGDecoder",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "LibSSH-ESP32",
+    "metadata": {
+      "type": "library",
+      "name": "LibSSH-ESP32",
+      "version": "5.10.0",
+      "spec": {
+        "owner": "ewpa",
+        "id": 8250,
+        "name": "LibSSH-ESP32",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "NimBLE-Arduino",
+    "metadata": {
+      "type": "library",
+      "name": "NimBLE-Arduino",
+      "version": "2.5.1",
+      "spec": {
+        "owner": "h2zero",
+        "id": 11070,
+        "name": "NimBLE-Arduino",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "NTPClient",
+    "metadata": {
+      "type": "library",
+      "name": "NTPClient",
+      "version": "3.2.1",
+      "spec": {
+        "owner": "arduino-libraries",
+        "id": 551,
+        "name": "NTPClient",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "PNGdec",
+    "metadata": {
+      "type": "library",
+      "name": "PNGdec",
+      "version": "1.1.6",
+      "spec": {
+        "owner": "bitbank2",
+        "id": 12397,
+        "name": "PNGdec",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "RadioLib",
+    "metadata": {
+      "type": "library",
+      "name": "RadioLib",
+      "version": "7.8.1",
+      "spec": {
+        "owner": "jgromes",
+        "id": 5795,
+        "name": "RadioLib",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "RF24",
+    "metadata": {
+      "type": "library",
+      "name": "RF24",
+      "version": "1.4.11",
+      "spec": {
+        "owner": "nrf24",
+        "id": 433,
+        "name": "RF24",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "Time",
+    "metadata": {
+      "type": "library",
+      "name": "Time",
+      "version": "1.6.1",
+      "spec": {
+        "owner": "paulstoffregen",
+        "id": 44,
+        "name": "Time",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  },
+  {
+    "directory": "TinyGPSPlus",
+    "metadata": {
+      "type": "library",
+      "name": "TinyGPSPlus",
+      "version": "1.1.0",
+      "spec": {
+        "owner": "mikalhart",
+        "id": 1655,
+        "name": "TinyGPSPlus",
+        "requirements": null,
+        "uri": null
+      }
+    }
+  }
+]

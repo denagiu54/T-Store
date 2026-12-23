@@ -1,3 +1,13 @@
+# Dbruce · Winter edition
+
+![Dbruce winter edition](assets/dbruce-banner.svg)
+
+[Download Dbruce and open the winter web flasher](https://denagiu54.github.io/T-Store/) · [Dbruce source, checks and installation](dbruce/README.md)
+
+The newest Bruce-based build adds a direct T-Shop menu entry, pinned repositories, saved copy-status and SD capacity views. Based on official Bruce 1.17. Previous T-Store builds and their documentation remain below.
+
+---
+
 <p align="center"><img src="assets/banner.svg" alt="T-Store — GitHub to microSD" width="100%"></p>
 
 <p align="center"><strong>Find a repo. Pick a file or folder. Copy it straight to your microSD.</strong></p>
@@ -58,7 +68,7 @@ All images are application-only. There is no merged factory image in the downloa
 
 Post questions and suggestions in the project comments or [open a GitHub issue](https://github.com/denagiu54/T-Store/issues). For a problem, include your board, build, what you selected, and the exact error text. Please leave Wi-Fi passwords and other credentials out of reports.
 
-If there's something you'd like changed in Bruce—or something in anFlipper port that gets in your way—tell me the board, firmware version and how you'd like it to work. I'm happy to look at custom changes and feature ideas. I can't promise every request, but clear examples help.
+If there's something you'd like changed in Bruce—or something in a Flipper port that gets in your way—tell me the board, firmware version and how you'd like it to work. I'm happy to look at custom changes and feature ideas. I can't promise every request, but clear examples help.
 
 You can find my other projects, and the ones I work on next, at **[github.com/denagiu54](https://github.com/denagiu54)**.
 
