@@ -1,6 +1,7 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
 from main import Window, SerialWorker
@@ -12,12 +13,17 @@ class GuiTests(unittest.TestCase):
     def test_file_browser_expands_and_display_is_real_only(self):
         with patch('main.list_ports.comports',return_value=[]): window=Window()
         self.assertFalse(window.device.live)
+        self.assertTrue(window.tabs.isHidden())
+        self.assertEqual(window.size().width(),830)
+        self.assertEqual(window.size().height(),500)
+        window.worker=SimpleNamespace(port='TEST',isRunning=lambda:False)
+        window.usb_state(True)
         window.tabs.setCurrentIndex(2)
         self.assertTrue(window.right_container.isHidden())
-        self.assertGreater(window.tabs.maximumWidth(),10000)
+        self.assertEqual(window.tabs.width(),748)
         window.tabs.setCurrentIndex(0)
         self.assertFalse(window.right_container.isHidden())
-        self.assertEqual(window.tabs.maximumWidth(),360)
+        self.assertEqual(window.tabs.width(),324)
         window.device.apply([Drawing(0,{'fg':0xf81f})])
         self.assertTrue(window.device.live)
         self.assertEqual(window.device.image.pixelColor(10,10).name(),'#ff00ff')

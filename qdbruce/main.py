@@ -22,7 +22,7 @@ from webclient import WebClient, Cancelled
 
 ROOT = Path(__file__).resolve().parent
 SITE = 'https://denagiu54.github.io/T-Store/'
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 
 def color565(value):
     return QColor(((value >> 11) & 31) * 255 // 31, ((value >> 5) & 63) * 255 // 63, (value & 31) * 255 // 31)
@@ -197,67 +197,12 @@ class GridPanel(QWidget):
 
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__(); self.worker = None; self.job = None; self.web = None; self.folder = '/'
-        self.accent = '#ef7ed9'; self.setWindowTitle('qDbruce'); self.resize(990, 650); self.setMinimumSize(870, 600)
-        self.setWindowIcon(QIcon(str(ROOT/'assets'/'icon.svg')))
-        outer = QWidget(); self.setCentralWidget(outer); layout = QVBoxLayout(outer)
-        top = QHBoxLayout(); title = QLabel('qDbruce'); title.setObjectName('brand'); top.addWidget(title)
-        top.addStretch(); top.addWidget(QLabel('Dbruce desktop companion  '+VERSION)); layout.addLayout(top)
-        panel = GridPanel(); panel.setObjectName('panel'); panel_layout = QHBoxLayout(panel); layout.addWidget(panel, 1)
-        self.tabs = QTabWidget(); self.tabs.setMaximumWidth(360); self.tabs.setMinimumWidth(300); panel_layout.addWidget(self.tabs)
-        info, il = self.page('Device')
-        il.addWidget(self.label('DEVICE INFORMATION', 'section'))
-        self.info = QLabel('Not connected\n\nChoose your T-Embed USB port.\nNo ports are opened automatically.'); self.info.setWordWrap(True); self.info.setTextFormat(Qt.TextFormat.PlainText); il.addWidget(self.info)
-        self.ports = QComboBox(); il.addWidget(self.ports)
-        il.addWidget(self.button('Refresh USB ports', self.refresh_ports))
-        self.connect_button = self.button('Connect USB', self.connect_usb); il.addWidget(self.connect_button)
-        self.refresh_button = self.button('Refresh device information', lambda: self.command('info')); il.addWidget(self.refresh_button)
-        il.addStretch()
-        il.addWidget(self.button('Open web flasher', lambda: QDesktopServices.openUrl(QUrl(SITE+'#flash'))))
-        il.addWidget(self.label('Firmware installation uses the existing verified-slot web flasher. qDbruce does not change partitions.', 'hint'))
-        controls, cl = self.page('Controls')
-        cl.addWidget(self.label('DISPLAY & NAVIGATION', 'section'))
-        self.start_button = self.button('Start display', self.start_display); cl.addWidget(self.start_button)
-        self.stop_button = self.button('Stop display', self.stop_display); cl.addWidget(self.stop_button)
-        cl.addWidget(self.button('Save screenshot…', self.save_screen))
-        for text, cmd in [('Previous  ←', 'prev'), ('Next  →', 'next'), ('Select  ↵', 'select'), ('Back  Esc', 'esc'), ('Up  ↑', 'up'), ('Down  ↓', 'down')]:
-            cl.addWidget(self.button(text, lambda _=False, c=cmd: self.command('nav '+c)))
-        cl.addWidget(self.label('Display streaming starts only when requested. This is a reconstruction of Bruce drawing commands, not a pixel-perfect framebuffer.', 'hint')); cl.addStretch()
-        files, fl = self.page('Files')
-        fl.addWidget(self.label('SD CARD · WEBUI CONNECTION', 'section'))
-        self.host = QLineEdit(); self.host.setPlaceholderText('http://device-ip'); fl.addWidget(self.host)
-        self.user = QLineEdit(); self.user.setPlaceholderText('WebUI username'); fl.addWidget(self.user)
-        self.password = QLineEdit(); self.password.setPlaceholderText('WebUI password'); self.password.setEchoMode(QLineEdit.EchoMode.Password); fl.addWidget(self.password)
-        fl.addWidget(self.label('Start WebUI on the T-Embed first. HTTP sends credentials over your local connection. Credentials are kept in memory only.', 'hint'))
-        self.login_button = self.button('Connect WebUI', self.login); fl.addWidget(self.login_button)
-        self.path = QLineEdit('/'); fl.addWidget(self.path)
-        bar = QHBoxLayout(); bar.addWidget(self.button('Up', self.up_folder)); bar.addWidget(self.button('Refresh', self.list_folder)); fl.addLayout(bar)
-        self.tree = QTreeWidget(); self.tree.setHeaderLabels(['Name', 'Size']); self.tree.setRootIsDecorated(False); self.tree.itemDoubleClicked.connect(self.open_item); fl.addWidget(self.tree,1)
-        bar = QHBoxLayout(); bar.addWidget(self.button('Upload…',self.upload)); bar.addWidget(self.button('Download…',self.download)); fl.addLayout(bar)
-        fl.addWidget(self.button('New folder…', self.mkdir))
-        fl.addWidget(self.label('Uploads receive a unique qd- prefix, preserve existing files, and are read back for SHA-256 verification. Close other WebUI sessions during uploads.', 'hint'))
-        self.right_container = QWidget()
-        right = QVBoxLayout(self.right_container); panel_layout.addWidget(self.right_container,1)
-        name = self.label('Dbruce', 'device-name'); name.setAlignment(Qt.AlignmentFlag.AlignCenter); right.addWidget(name)
-        self.device = DeviceView(); right.addWidget(self.device,1)
-        self.connection_status = QLabel('USB disconnected'); self.connection_status.setAlignment(Qt.AlignmentFlag.AlignCenter); right.addWidget(self.connection_status)
-        main_action = self.button('DOWNLOADS & WEB FLASHER', lambda: QDesktopServices.openUrl(QUrl(SITE))); main_action.setObjectName('main-action'); right.addWidget(main_action)
-        row = QHBoxLayout()
-        row.addWidget(self.button('Verify local BIN…', self.inspect_bin))
-        row.addWidget(self.button('GitHub', lambda: QDesktopServices.openUrl(QUrl('https://github.com/denagiu54/T-Store/tree/main/qdbruce'))))
-        right.addLayout(row)
-        self.progress = QProgressBar(); self.progress.setRange(0,100); layout.addWidget(self.progress)
-        footer = QHBoxLayout(); self.logs_button=self.button('LOGS',self.toggle_logs); footer.addWidget(self.logs_button)
-        self.status = QLabel('Ready · no device accessed'); footer.addWidget(self.status,1)
-        self.cancel_button=self.button('Cancel transfer',self.cancel_job); self.cancel_button.setEnabled(False); footer.addWidget(self.cancel_button)
-        footer.addWidget(self.button('THEME',self.theme)); layout.addLayout(footer)
-        self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumBlockCount(1200); self.log.setMaximumHeight(180); self.log.hide(); layout.addWidget(self.log)
-        self.tabs.currentChanged.connect(self.switch_tab)
-        self.refresh_ports(); self.apply_theme(); self.usb_state(False)
+        super().__init__()
+        from reference_ui import build_window
+        build_window(self)
 
     def switch_tab(self,index):
-        self.right_container.setVisible(index != 2)
-        self.tabs.setMaximumWidth(16777215 if index == 2 else 360)
+        self.reference_switch(index)
 
     def label(self,text,name):
         w=QLabel(text); w.setObjectName(name); w.setWordWrap(True); return w
@@ -269,45 +214,29 @@ class Window(QMainWindow):
         w=QWidget(); lay=QVBoxLayout(w); lay.setSpacing(9); self.tabs.addTab(w,name); return w,lay
 
     def apply_theme(self):
-        self.setStyleSheet('''QWidget{background:#100d12;color:#e9dfeb;font-family:Segoe UI;font-size:12px}
-QMainWindow{border:1px solid ACCENT} QLabel#brand{font:700 26px Consolas;color:ACCENT} QLabel#device-name{font:700 38px Consolas;color:ACCENT}
-QLabel#section{font:700 12px Consolas;color:ACCENT} QLabel#hint{color:#aa9aaf;font-size:11px}
-QPushButton{padding:9px;border:1px solid #6b4266;border-radius:4px;background:#1f1421} QPushButton:hover{background:#39223b;border-color:ACCENT}
-QPushButton:disabled{color:#6e6271;border-color:#39303c} QPushButton#main-action{background:ACCENT;color:#140e16;font:700 15px Consolas;padding:18px}
-QLineEdit,QComboBox,QTreeWidget,QPlainTextEdit{border:1px solid #533450;background:#0b080d;padding:6px;selection-background-color:#704067}
-QTabWidget::pane{border:1px solid #6b4266} QTabBar::tab{padding:10px 17px;border:1px solid #533450;background:#1a111c} QTabBar::tab:selected{color:ACCENT;border-bottom:2px solid ACCENT}
-QProgressBar{border:1px solid #3b283e;height:6px;text-align:center} QProgressBar::chunk{background:ACCENT}
-QHeaderView::section{background:#261829;color:#e9dfeb;padding:5px;border:0}'''.replace('ACCENT',self.accent))
+        self.reference_apply_theme()
 
     def theme(self):
-        name,ok=QInputDialog.getItem(self,'Theme','Accent',['Dbruce magenta','qT-Embed amber','Ice blue'],0,False)
-        if ok: self.accent={'Dbruce magenta':'#ef7ed9','qT-Embed amber':'#ff9b43','Ice blue':'#94dfff'}[name]; self.apply_theme()
+        self.reference_theme()
 
     def toggle_logs(self):
-        self.log.setVisible(not self.log.isVisible())
+        self.reference_toggle_logs()
 
     def message(self,text):
         self.log.appendPlainText(str(text))
 
     def refresh_ports(self):
-        old=self.ports.currentData(); self.ports.clear()
-        for p in list_ports.comports(): self.ports.addItem(f'{p.device} · {p.description}',p.device)
-        if old is not None:
-            i=self.ports.findData(old)
-            if i>=0: self.ports.setCurrentIndex(i)
+        self.reference_refresh()
 
     def usb_state(self,connected):
-        self.connect_button.setText('Disconnect USB' if connected else 'Connect USB')
-        self.connection_status.setText('USB connected · '+str(self.ports.currentData()) if connected else 'USB disconnected')
-        self.start_button.setEnabled(connected); self.stop_button.setEnabled(connected); self.refresh_button.setEnabled(connected)
-        self.ports.setEnabled(not connected)
-        if not connected: self.device.reset()
+        self.reference_usb_state(connected)
 
     def connect_usb(self):
         if self.worker and self.worker.isRunning(): self.worker.stop.set(); return
-        port=self.ports.currentData()
-        if not port: self.error('No serial port selected'); return
-        self.worker=SerialWorker(port); self.worker.message.connect(self.message); self.worker.information.connect(self.info.setText); self.worker.drawings.connect(self.device.apply); self.worker.connected.connect(self.usb_state); self.worker.start()
+        try: port=self.reference_resolve()
+        except ValueError as e: self.error(str(e)); return
+        if not port: return
+        self.worker=SerialWorker(port); self.worker.message.connect(self.message); self.worker.information.connect(self.reference_info); self.worker.drawings.connect(self.device.apply); self.worker.connected.connect(self.usb_state); self.worker.start()
 
     def command(self,cmd):
         if not self.worker or not self.worker.isRunning(): self.error('Connect USB first'); return
@@ -330,33 +259,43 @@ QHeaderView::section{background:#261829;color:#e9dfeb;padding:5px;border:0}'''.r
 
     def run_job(self,work,done):
         if self.job and self.job.isRunning(): self.error('Wait for the current operation or cancel it'); return
-        self.job=Job(work); self.cancel_button.setEnabled(True); self.login_button.setEnabled(False); self.progress.setValue(0); self.status.setText('Working…')
+        self.files_page.setEnabled(False); self.tabs.setEnabled(False); self.auth.setEnabled(False)
+        self.job=Job(work); self.cancel_button.show(); self.cancel_button.setEnabled(True); self.login_button.setEnabled(False); self.progress.setValue(0); self.status.setText('Working…')
         self.job.progress.connect(lambda a,b:self.progress.setValue(int(a*100/b) if b else 0))
         self.job.result.connect(done); self.job.error.connect(self.error)
         self.job.finished.connect(self.job_finished); self.job.start()
 
     def job_finished(self):
         self.cancel_button.setEnabled(False); self.login_button.setEnabled(True)
-        if self.status.text()=='Working…': self.status.setText('Complete')
+        self.reference_job_finished()
+        if self.status.text().casefold()=='working…': self.status.setText('Complete')
 
     def cancel_job(self):
         if self.job: self.job.stop.set(); self.status.setText('Cancelling… waiting for current network read')
 
     def login(self):
         if self.job and self.job.isRunning(): return
-        try: client=WebClient(self.host.text().strip())
+        try:
+            client=WebClient(self.host.text().strip())
+            client.fs=getattr(self,'selected_fs','SD')
         except ValueError as e: self.error(str(e)); return
         username,password=self.user.text(),self.password.text(); self.password.clear()
         def finish(rows): self.web=client; self.folder='/'; self.path.setText('/'); self.show_rows(rows); self.status.setText('WebUI connected · SD card')
         self.run_job(lambda *_:client.login(username,password),finish)
 
     def show_rows(self,rows):
+        self.reference_show_rows(rows)
+
+    def _show_rows_backend(self,rows):
         self.tree.clear()
         for name,isdir,size in rows:
             item=QTreeWidgetItem([('▸ ' if isdir else '')+name,'Folder' if isdir else size]); item.setData(0,Qt.ItemDataRole.UserRole,(name,isdir)); self.tree.addTopLevelItem(item)
         self.tree.resizeColumnToContents(0)
 
     def list_folder(self):
+        self.reference_list()
+
+    def _list_folder_backend(self):
         if not self.web: self.error('Start the device WebUI and connect it first'); return
         try: folder=remote_path(self.path.text())
         except ValueError as e: self.error(str(e)); return
@@ -435,6 +374,8 @@ QHeaderView::section{background:#261829;color:#e9dfeb;padding:5px;border:0}'''.r
         if self.worker and self.worker.isRunning():
             self.worker.stop.set()
             if not self.worker.wait(3500): event.ignore(); return
+        if hasattr(self,'auth'): self.auth.close()
+        if hasattr(self,'controls_window'): self.controls_window.close()
         event.accept()
 
 def main():

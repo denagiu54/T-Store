@@ -1,11 +1,11 @@
 {
   "app": "qDbruce",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "python": "3.11.0",
   "qt": "6.8.3",
   "pyserial": "3.5",
   "pyinstaller": "6.19.0",
-  "testsPassed": 13,
+  "testsPassed": 14,
   "guiSmokePassed": true,
   "hardwareTested": false,
   "devicePortOpened": false,
@@ -17,6 +17,9 @@
     "SD file transfer requires authenticated WebUI over Wi-Fi",
     "No USB-only binary file manager, recursive folder copy, deletion or renaming",
     "Shared upstream WebUI upload-folder state; close other sessions during uploads",
-    "Firmware installation delegates to existing verified-slot web flasher"
-  ]
+    "Firmware installation delegates to existing verified-slot web flasher",
+    "Flipper-specific backup/restore/erase/reinstall controls are disabled; unknown device fields are not fabricated"
+  ],
+  "interface": "qT-Embed reference layout, fonts and GPL assets; Dbruce backend",
+  "referenceCommit": "fcb9e73efa7fe7bbab5583ff82a66fbfe94abeac"
 }

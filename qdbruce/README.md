@@ -1,15 +1,19 @@
 # qDbruce
 
 A Windows desktop companion for Dbruce on the LilyGO T-Embed CC1101 Plus.
-It follows qT-Embed's tabbed layout, grid background, device preview, log panel
-and theme controls, with Dbruce colours and its own connection backend.
+Version **0.2.0** rebuilds the interface around the supplied qT-Embed reference:
+an 830×500 frameless window, the same bundled pixel fonts and device line art,
+green grid, icon tabs, information panel, advanced controls, root-drive file
+browser, Logs footer and theme controls. Dbruce's name and actual data replace
+Flipper-specific labels. The original qT-Embed assets are retained under GPL-3.0
+with their source pinned in `assets/reference/SOURCE.json`.
 
-This is an early independent implementation, **not an exact clone or a drop-in
-replacement for qT-Embed**. qT-Embed's Flipper RPC protocol is not implemented by
-Dbruce. The current app uses the APIs present in the published Dbruce source;
-physical device compatibility still needs testing.
+This remains a Dbruce companion with its own backend. It does not implement
+Flipper RPC. Unknown device fields show a dash or “not reported”; controls for
+unsupported backup, restore, erase and reinstall operations stay disabled.
+The Update button opens the existing verified-slot web flasher.
 
-![qDbruce window, disconnected](assets/preview.png)
+![qDbruce 0.2.0 disconnected window](assets/preview.png)
 
 ## Run on Windows
 
@@ -24,9 +28,16 @@ GitHub may require sign-in to download workflow artifacts.
 ## USB display and controls
 
 1. Boot Dbruce normally. Close any other program using its serial port.
-2. Select the T-Embed's port under **Device**, then **Connect USB**.
-3. Open **Controls → Start display**. Navigate once to repaint the menu.
+2. Choose the COM port, or leave **AUTO (DETECT)** selected, then click
+   **CONNECT YOUR T-EMBED**. Auto detect opens a port only after that click
+   and only when exactly one Espressif port is present.
+3. Double-click the device image or press **Ctrl+D** for display/navigation
+   controls, then **Start display**. Navigate once to repaint the menu.
 4. Use Previous, Next, Select and Back; screenshots save locally as PNG.
+
+The COM menu also offers **Wi-Fi file manager**. Right-click the main window
+for refresh, USB disconnect, display controls and **Verify local BIN**. **Logs**
+expands the window; **Theme** offers presets and hue/saturation/brightness.
 
 No port is opened automatically. DTR/RTS are set false before opening the
 115200-baud connection. Display streaming is explicitly started and stopped.
@@ -42,8 +53,10 @@ until a drawing packet arrives.
 ## SD file manager
 
 1. Start **WebUI** on Dbruce and note the device IP address.
-2. In qDbruce's **Files** tab, enter `http://device-ip` and your WebUI credentials.
-3. Browse folders, download files, upload a file or create a folder.
+2. Open the file-icon tab (or **Ctrl+F** without USB), select **SD Card**,
+   then enter `http://device-ip` and your WebUI credentials.
+3. Browse folders, download files, upload a file or create a folder. **Internal
+   Flash** supports browsing/download only; writes are disabled there.
 
 Authentication uses the existing `BRUCESESSION` cookie; credentials and cookies
 are kept in memory, never saved to a configuration file. The firmware's HTTP
@@ -92,7 +105,7 @@ The script creates a project-local `.venv`; output is `dist/qDbruce/qDbruce.exe`
 To run from source after installing `requirements.txt`: `python main.py`.
 
 ```powershell
-python -m unittest -v test_qdbruce.py
+python -m unittest -v
 python main.py --smoke-test
 ```
 
@@ -107,8 +120,10 @@ encoder, real SD storage or long-transfer tests on the board.
 
 By [denagiu54](https://github.com/denagiu54). Layout reference:
 [Sor3nt/qT-Embed](https://github.com/Sor3nt/qT-Embed), a qFlipper-derived project
-under GPL-3.0. This implementation uses its own Python backend and original
-T-Embed vector illustration; it does not claim affiliation with qT-Embed,
+under GPL-3.0. The reference fonts, icons and device image come from that GPL-licensed
+repository at commit `fcb9e73efa7fe7bbab5583ff82a66fbfe94abeac`.
+The Dbruce connection backend remains independent; this app does not claim
+affiliation with qT-Embed,
 Flipper Devices, Bruce Devices or LILYGO.
 
 qDbruce source is GPL-3.0-or-later; see [LICENSE](LICENSE).

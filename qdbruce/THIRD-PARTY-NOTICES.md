@@ -1,10 +1,16 @@
 # qDbruce runtime notices
 
-qDbruce 0.1.0 is GPL-3.0-or-later. App source and build instructions:
+qDbruce 0.2.0 is GPL-3.0-or-later. App source and build instructions:
 https://github.com/denagiu54/T-Store/tree/main/qdbruce
 
 The UI layout takes inspiration from Sor3nt/qT-Embed (GPL-3.0), which derives
-from qFlipper. No Flipper RPC backend or qT-Embed device artwork is bundled.
+from qFlipper. The bundled fonts, symbolic icons, USB cable graphic and device artwork are
+from Sor3nt/qT-Embed, commit fcb9e73efa7fe7bbab5583ff82a66fbfe94abeac,
+under the retained GPL-3.0 licence. See assets/reference/SOURCE.json for the
+original paths. qT-Embed derives from qFlipper by Flipper Devices and its
+contributors, with T-Embed changes by its credited upstream authors. No
+Flipper RPC backend is bundled. The original assets remain unmodified; their
+colour is adjusted at runtime to follow the selected theme.
 
 Bundled runtime libraries keep their own copyright and licences:
 

@@ -8,7 +8,7 @@ The newest Bruce-based build adds a 3x3 paged Cards UI, matching menus and T-Sho
 
 ## Desktop companion
 
-[qDbruce for Windows](qdbruce/README.md) provides a qT-Embed-style desktop interface for Dbruce, with USB display/navigation, an authenticated WebUI SD file manager, local BIN verification, logs and themes. This first version needs hardware testing; its drawing-stream preview is not a pixel-perfect mirror. [Download a Windows build](https://github.com/denagiu54/T-Store/actions/workflows/qdbruce-windows.yml).
+[qDbruce for Windows](qdbruce/README.md) provides a qT-Embed-style desktop interface for Dbruce, with USB display/navigation, an authenticated WebUI SD file manager, local BIN verification, logs and themes. Hardware testing remains; its drawing-stream preview is not a pixel-perfect mirror. [Download a Windows build](https://github.com/denagiu54/T-Store/actions/workflows/qdbruce-windows.yml).
 
 ---
 

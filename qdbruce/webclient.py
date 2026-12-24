@@ -28,6 +28,7 @@ class WebClient:
         if u.scheme not in ('http', 'https') or not u.hostname or u.username or u.password or u.query or u.fragment or u.path not in ('', '/'):
             raise ValueError('Enter a device origin such as http://192.168.1.50')
         self.base = base.rstrip('/')
+        self.fs = 'SD'
         self.cookies = http.cookiejar.CookieJar()
         self.opener = build_opener(HTTPCookieProcessor(self.cookies), SameHostRedirect())
 
@@ -51,7 +52,9 @@ class WebClient:
         return self.list('/')
 
     def list(self, folder):
-        return parse_listing(self.small('/listfiles', dict(fs='SD', folder=remote_path(folder))))
+        if self.fs not in ('SD','LittleFS'):
+            raise ValueError('Unsupported filesystem')
+        return parse_listing(self.small('/listfiles', dict(fs=self.fs, folder=remote_path(folder))))
 
     def download(self, source, destination, stop, progress=lambda *_: None):
         source = remote_path(source)
@@ -60,7 +63,7 @@ class WebClient:
             raise ValueError('Choose a new local filename; existing files are preserved')
         temp = None
         try:
-            with self.open('/file', dict(fs='SD', name=source, action='download')) as response:
+            with self.open('/file', dict(fs=self.fs, name=source, action='download')) as response:
                 total = int(response.headers.get('Content-Length', '0'))
                 digest, count = hashlib.sha256(), 0
                 with tempfile.NamedTemporaryFile(dir=destination.parent, prefix='.qdbruce-', delete=False) as out:
@@ -84,6 +87,8 @@ class WebClient:
                 temp.unlink(missing_ok=True)
 
     def upload(self, source, folder, stop, progress=lambda *_: None):
+        if self.fs != 'SD':
+            raise ValueError('Internal Flash is read-only in qDbruce')
         source, folder = Path(source), remote_path(folder)
         info = json.loads(self.small('/systeminfo'))
         free = info.get('SD', {}).get('free', '0 B').split()
@@ -150,6 +155,8 @@ class WebClient:
         return f'Uploaded and SHA-256 verified: {target}\n{count:,} bytes · {digest.hexdigest()}'
 
     def mkdir(self, folder):
+        if self.fs != 'SD':
+            raise ValueError('Internal Flash is read-only in qDbruce')
         text = self.small('/file', dict(fs='SD', name=remote_path(folder), action='create'))
         if not text.startswith('Created new folder:'):
             raise ValueError(text)

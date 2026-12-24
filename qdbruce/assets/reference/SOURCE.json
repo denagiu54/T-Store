@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/Sor3nt/qT-Embed",
+  "commit": "fcb9e73efa7fe7bbab5583ff82a66fbfe94abeac",
+  "license": "GPL-3.0",
+  "paths": [
+    "fonts/Born2bSportyV2.ttf",
+    "fonts/haxrcorp-4089.ttf",
+    "fonts/ProggySquare.ttf",
+    "gfx/images/flipper-custom.png",
+    "gfx/images/typec.svg",
+    "gfx/symbolic/info.svg",
+    "gfx/symbolic/wrench.svg",
+    "gfx/symbolic/file-symbolic.svg",
+    "gfx/symbolic/info-small.svg",
+    "gfx/symbolic/arrow-down.svg",
+    "gfx/symbolic/arrow-up.svg",
+    "gfx/symbolic/backup-symbolic.svg",
+    "gfx/symbolic/restore-symbolic.svg",
+    "gfx/symbolic/refresh-small.svg",
+    "gfx/symbolic/usb-connected.svg",
+    "gfx/symbolic/filemgr/location-internal.svg",
+    "gfx/symbolic/filemgr/location-sdcard.svg"
+  ]
+}

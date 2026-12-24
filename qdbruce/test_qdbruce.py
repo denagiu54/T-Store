@@ -136,4 +136,11 @@ class TransferTests(unittest.TestCase):
                 self.assertEqual(DeviceMock.uploads,before)
             finally: DeviceMock.free='20.00 MB'
 
+    def test_internal_flash_remains_read_only(self):
+        self.client.fs='LittleFS'
+        before=DeviceMock.uploads
+        with self.assertRaises(ValueError): self.client.upload('unused','/',self.stop)
+        with self.assertRaises(ValueError): self.client.mkdir('/test')
+        self.assertEqual(DeviceMock.uploads,before)
+
 if __name__=='__main__': unittest.main()
