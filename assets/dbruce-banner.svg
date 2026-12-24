@@ -1,12 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
-  <title id="title">Dbruce · Winter edition</title>
-  <desc id="desc">Bruce 1.17 with T-Shop for LilyGO T-Embed CC1101 Plus, by denagiu54.</desc>
-  <defs><linearGradient id="sky"><stop stop-color="#081321"/><stop offset="1" stop-color="#244c68"/></linearGradient></defs>
-  <rect width="1200" height="320" rx="20" fill="url(#sky)"/>
-  <g fill="#d5f4ff" opacity=".4"><circle cx="48" cy="38" r="2"/><circle cx="420" cy="46" r="2"/><circle cx="780" cy="40" r="2"/><circle cx="1110" cy="77" r="2"/><circle cx="980" cy="190" r="2"/><circle cx="650" cy="255" r="2"/><circle cx="320" cy="282" r="2"/></g>
-  <text x="64" y="66" font-family="monospace" font-size="15" letter-spacing="3" fill="#94e5ff">WINTER EDITION / T-EMBED CC1101 PLUS</text>
-  <text x="60" y="166" font-family="Arial,sans-serif" font-size="88" font-weight="700" fill="#f0f8ff">Dbruce</text>
-  <text x="64" y="218" font-family="Arial,sans-serif" font-size="24" fill="#b9d5e8">Bruce 1.17. T-Shop up front. Your microSD.</text>
-  <text x="64" y="273" font-family="monospace" font-size="15" fill="#94e5ff">by denagiu54 · Independent custom build</text>
-  <g transform="translate(1000 135)" fill="none" stroke="#94e5ff" stroke-width="5" stroke-linecap="round"><path d="M0-57V57M-49-28L49 28M-49 28L49-28"/><path d="M-12-43L0-31L12-43M-12 43L0 31L12 43M-43-13L-27-15L-28-31M43 13L27 15L28 31M-43 13L-27 15L-28 31M43-13L27-15L28-31"/></g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+<title id="title">Dbruce + T-Shop</title><desc id="desc">Custom Bruce 1.17 firmware for LilyGO T-Embed CC1101 Plus, by denagiu54.</desc>
+<rect width="1200" height="300" rx="8" fill="#111113"/><path d="M0 299H1200" stroke="#704660"/>
+<text x="56" y="54" font-family="monospace" font-size="14" letter-spacing="2" fill="#aaa5ae">LILYGO T-EMBED CC1101 PLUS</text>
+<text x="50" y="153" font-family="Arial,sans-serif" font-size="80" font-weight="700" fill="#f2eff2">Dbruce<tspan fill="#f17bdc"> + T-Shop</tspan></text>
+<text x="56" y="208" font-family="Arial,sans-serif" font-size="23" fill="#aaa5ae">Browse GitHub. Pick a file or folder. Copy to microSD.</text>
+<text x="56" y="264" font-family="monospace" font-size="14" fill="#f17bdc">by denagiu54 · Bruce 1.17 · Independent firmware fork</text></svg>

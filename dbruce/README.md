@@ -1,4 +1,4 @@
-# Dbruce · Winter edition
+# Dbruce + T-Shop
 
 Bruce 1.17 with T-Shop directly in the main menu, by denagiu54.
 
@@ -47,6 +47,27 @@ changes, full erase, factory/launcher writes or boot-selection changes.
 The image is application-only, not a merged image. Hardware operation and USB
 flashing are untested for this build. No device or attached microSD was modified.
 Previous builds remain available in the repository.
+
+## Checking your download
+
+The current image is `Dbruce-1.17-130fc0860743-app.bin`.
+
+```text
+Bytes:   4718224
+SHA-256: 130fc0860743d1e5cbd5f8c1ca28d74156e2b7fc6711620ac573824bbfbec005
+```
+
+The website verifies both before saving the BIN. If you then copy it to microSD,
+verify the copied file too. In Windows PowerShell, replace the path below:
+
+```powershell
+(Get-Item -LiteralPath "X:\Dbruce-1.17-130fc0860743-app.bin").Length
+Get-FileHash -Algorithm SHA256 -LiteralPath "X:\Dbruce-1.17-130fc0860743-app.bin"
+```
+
+An incomplete SD copy caused an earlier Launcher `APP: Flash Read Failed` report.
+Check size and hash first; other causes still require investigation. Do not
+repartition or overwrite Launcher to work around an installation error.
 
 ## Checks and limitations
 
