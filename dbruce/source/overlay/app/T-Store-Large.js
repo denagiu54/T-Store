@@ -280,7 +280,7 @@ function createLargeTStore(api) {
         job.done=true;checkpoint(job);return job;
     }
     function message(title,text) { dialog.viewText(text,title); }
-    function choose(title,options) {progress("Dbruce / "+title,"Select with encoder; Back returns.");return dialog.choice(options);}
+    function choose(title,options) {progress("Dbruce / "+title,"Select with encoder; Back returns.");return dialog.choice(options,title);}
     function report(job) {message(job.done?"Copy finished":"Copy paused",job.copied+" copied, "+job.skipped+" skipped; "+job.bytes+" bytes.\nUse Resume copy after interruption. Existing files are preserved.");}
     function start(repo,node,prefix) {
         var previous=readJSON(JOB);

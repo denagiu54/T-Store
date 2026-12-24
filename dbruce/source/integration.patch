@@ -115,11 +115,157 @@ index d8ec5e0..953fbf0 100644
  
  lib_deps =
  	https://github.com/sayacom/WireGuard-ESP32-Arduino#feature/esp-netif
+diff --git a/src/core/config.cpp b/src/core/config.cpp
+index e7ceca1..7534885 100644
+--- a/src/core/config.cpp
++++ b/src/core/config.cpp
+@@ -69,6 +69,8 @@ JsonDocument BruceConfig::toJson() const {
+     setting["devMode"] = devMode;
+     setting["colorInverted"] = colorInverted;
+     setting["mainMenuStyle"] = mainMenuStyle;
++    setting["dbruceCards"] = dbruceCards;
++    setting["dbruceUiRevision"] = 2;
+ 
+     setting["badUSBBLEKeyboardLayout"] = badUSBBLEKeyboardLayout;
+     setting["badUSBBLEKeyDelay"] = badUSBBLEKeyDelay;
+@@ -88,6 +90,10 @@ JsonDocument BruceConfig::toJson() const {
+ }
+ 
+ void BruceConfig::fromFile(bool checkFS) {
++    // Requested Dbruce display defaults; saved Cards-era colours override these below.
++    priColor = 0xF81F;
++    secColor = 0xB81F;
++    bgColor = 0x0000;
+     FS *fs;
+     if (checkFS) {
+         if (!getFsStorage(fs)) {
+@@ -387,6 +393,13 @@ void BruceConfig::fromFile(bool checkFS) {
+         count++;
+         log_e("Fail");
+     }
++    dbruceCards = setting["dbruceCards"].isNull() ? true : setting["dbruceCards"].as<bool>();
++    if (setting["dbruceCards"].isNull()) {
++        priColor = 0xF81F;
++        secColor = 0xB81F;
++        bgColor = 0x0000;
++        ++count;
++    }
+     if (!setting["mainMenuStyle"].isNull()) {
+         mainMenuStyle = setting["mainMenuStyle"].as<int>();
+     } else {
+@@ -794,6 +807,7 @@ void BruceConfig::validateColorInverted() {
+ }
+ 
+ void BruceConfig::setMainMenuStyle(int value) {
++    dbruceCards = false;
+     mainMenuStyle = value;
+     validateMainMenuStyle();
+     saveFile();
+diff --git a/src/core/config.h b/src/core/config.h
+index 72d69eb..0aee670 100644
+--- a/src/core/config.h
++++ b/src/core/config.h
+@@ -99,6 +99,7 @@ public:
+ 
+     int colorInverted = DEFAULT_COLOR_INVERTED;
+     int mainMenuStyle = MAIN_MENU_CAROUSEL;
++    bool dbruceCards = true;
+     int badUSBBLEKeyboardLayout = 0;
+     uint16_t badUSBBLEKeyDelay = 10;
+     bool badUSBBLEShowOutput = true;
+diff --git a/src/core/display.cpp b/src/core/display.cpp
+index d3fe50a..135b0f9 100644
+--- a/src/core/display.cpp
++++ b/src/core/display.cpp
+@@ -549,7 +549,7 @@ int loopOptions(
+     if (options.empty()) return -1;
+ 
+     bool useTapToSelect = menuType == MENU_TYPE_REGULAR ||
+-                          (bruceConfig.mainMenuStyle == MAIN_MENU_GRID && menuType == MENU_TYPE_MAIN);
++                          ((bruceConfig.dbruceCards || bruceConfig.mainMenuStyle == MAIN_MENU_GRID) && menuType == MENU_TYPE_MAIN);
+     if (menuType == MENU_TYPE_SUBMENU) {
+         useTapToSelect = false;
+         touchZoneOutsideFooterEnabled = true;
+@@ -649,7 +649,9 @@ int loopOptions(
+                 renderedByLambda = options[index].hover(options[index].hoverPointer, true);
+ 
+             if (!renderedByLambda) {
+-                if (menuType == MENU_TYPE_SUBMENU) drawSubmenu(index, options, subText);
++                if (bruceConfig.dbruceCards && !compact && menuType != MENU_TYPE_MAIN)
++                    coord = drawDbruceList(index, options, subText);
++                else if (menuType == MENU_TYPE_SUBMENU) drawSubmenu(index, options, subText);
+                 else
+                     coord = drawOptions(
+                         index,
+@@ -2466,3 +2468,46 @@ bool drawPNG(FS &fs, const String &filename, int x, int y, bool center) {
+     return false;
+ }
+ #endif
++
++// Shared list treatment for native submenus and JS dialog.choice().
++Opt_Coord drawDbruceList(int index, std::vector<Option> &items, const char *title) {
++    Opt_Coord coord;
++    if (items.empty()) return coord;
++    drawMainBorder(false);
++    int top = STATUS_BAR_HEIGHT + LH * FP + 5;
++    int footer = tftHeight - LH * FP - 7;
++    int rowH = LH * FM + 8;
++    int visible = max(1, (footer - top) / rowH);
++    int first = (index / visible) * visible;
++    int x = BORDER_OFFSET_FROM_SCREEN_EDGE + 2, w = tftWidth - 2 * x;
++    tft.fillRect(x, STATUS_BAR_HEIGHT, w, tftHeight - STATUS_BAR_HEIGHT - 2, bruceConfig.bgColor);
++    tft.setTextDatum(0); tft.setTextSize(FP); tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
++    String heading = "Dbruce / " + String(title && title[0] ? title : "Menu");
++    tft.drawString(heading.substring(0, max(1, w / (LW * FP))), x + 3, STATUS_BAR_HEIGHT + 1, 1);
++    for (auto &item : items) { item.w = 0; item.h = 0; }
++    for (int i = first; i < min(static_cast<int>(items.size()), first + visible); ++i) {
++        int y = top + (i - first) * rowH;
++        bool selected = i == index;
++        uint16_t accent = items[i].hasColor ? items[i].color : bruceConfig.priColor;
++        uint16_t bg = selected ? accent : bruceConfig.bgColor;
++        uint16_t fg = !items[i].enabled ? TFT_DARKGREY : selected ? bruceConfig.bgColor : accent;
++        tft.fillRoundRect(x, y, w, rowH - 3, 4, bg);
++        tft.drawRoundRect(x, y, w, rowH - 3, 4, accent);
++        tft.setTextSize(FM); tft.setTextColor(fg, bg);
++        tft.drawString(selected ? ">" : " ", x + 5, y + 3, 1);
++        int chars = max(1, (w - 28) / (LW * FM));
++        String text = (items[i].selected ? "* " : "") + items[i].label;
++        if (text.length() > static_cast<unsigned>(chars)) text = text.substring(0, max(1, chars - 1)) + "~";
++        tft.drawString(text, x + 22, y + 3, 1);
++        items[i].x = x; items[i].y = y; items[i].w = w; items[i].h = rowH - 3;
++        if (selected) { coord.x = x + 22; coord.y = y + 3; coord.size = chars; coord.fgcolor = accent; coord.bgcolor = bruceConfig.bgColor; }
++    }
++    tft.setTextSize(FP); tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
++    String status = String(index + 1) + "/" + String(items.size()) + "   TURN: move   CLICK: open";
++    tft.drawString(status.substring(0, max(1, w / (LW * FP))), x + 3, footer + 2, 1);
++    tft.setTextSize(FM);
++#if defined(HAS_TOUCH)
++    TouchFooter();
++#endif
++    return coord;
++}
+diff --git a/src/core/display.h b/src/core/display.h
+index 0345168..ddca4db 100644
+--- a/src/core/display.h
++++ b/src/core/display.h
+@@ -194,6 +194,7 @@ Opt_Coord drawOptions(
+ );
+ 
+ void drawSubmenu(int index, std::vector<Option> &options, const char *title);
++Opt_Coord drawDbruceList(int index, std::vector<Option> &options, const char *title);
+ 
+ void drawStatusBar();
+ void drawMainBorder(bool clear = true);
 diff --git a/src/core/main_menu.cpp b/src/core/main_menu.cpp
-index 7420b9e..d0c0ece 100644
+index 7420b9e..d1091f2 100644
 --- a/src/core/main_menu.cpp
 +++ b/src/core/main_menu.cpp
-@@ -5,6 +5,9 @@
+@@ -1,10 +1,14 @@
+ #include "main_menu.h"
+ #include "display.h"
++#include "dbruce_ui_layout.h"
+ #include "utils.h"
+ #include <globals.h>
  
  MainMenu::MainMenu() {
      _menuItems = {
@@ -129,7 +275,16 @@ index 7420b9e..d0c0ece 100644
          &wifiMenu,
          &bleMenu,
          &rfMenu,
-@@ -102,7 +105,7 @@ void MainMenu::begin(void) {
+@@ -48,7 +52,7 @@ void MainMenu::begin(void) {
+     returnToMenu = false;
+     options = {};
+ 
+-    bool gridStyle = bruceConfig.mainMenuStyle == MAIN_MENU_GRID;
++    bool gridStyle = bruceConfig.dbruceCards || bruceConfig.mainMenuStyle == MAIN_MENU_GRID;
+ 
+     // Option::hover is a plain function pointer, so both renderers stay capture-less
+     // and the grid one resolves its own position from the item pointer it receives.
+@@ -102,7 +106,7 @@ void MainMenu::begin(void) {
          mainMenuGridColumns = 0;
      }
  
@@ -138,8 +293,108 @@ index 7420b9e..d0c0ece 100644
  };
  
  /*********************************************************************
+@@ -125,6 +129,14 @@ int MainMenu::gridIndexOf(MenuItemInterface *item) {
+ **  falls back to the minimum size, with paging, once even one column can't make cells that big.
+ **********************************************************************/
+ void MainMenu::buildGridLayout(int itemCount) {
++    if (bruceConfig.dbruceCards) {
++        auto g = dbruce_ui::grid(tftWidth, tftHeight, STATUS_BAR_HEIGHT);
++        _grid.x = g.x; _grid.y = g.y; _grid.cellW = g.cellW; _grid.cellH = g.cellH;
++        _grid.cols = g.cols; _grid.visibleRows = g.rows;
++        _grid.rows = (max(1, itemCount) + g.cols - 1) / g.cols;
++        _gridItemCount = itemCount; _gridRotation = bruceConfigPins.rotation;
++        return;
++    }
+     // Floor so a cell never gets too small to tap/read — this is what triggers paging, not a
+     // preferred size. Scaled by FP so it still means something on high-res boards.
+     const int MIN_CELL_W = 54 * FP;
+@@ -186,6 +198,7 @@ void MainMenu::buildGridLayout(int itemCount) {
+ **  changed are repainted unless the whole view has to come back.
+ **********************************************************************/
+ void MainMenu::drawGrid(int index) {
++    if (bruceConfig.dbruceCards) { drawCards(index); return; }
+     int itemCount = options.size();
+     if (itemCount < 1) return;
+     if (index < 0 || index >= itemCount) index = 0;
+@@ -296,6 +309,16 @@ void MainMenu::drawGridScrollBar() {
+ **  already on screen, unlike Prev/Next which auto-scroll into view one cell at a time.
+ **********************************************************************/
+ bool MainMenu::handleGridPageTap(int x, int y, int currentIndex, int &newIndex) {
++    if (bruceConfig.dbruceCards) {
++        auto g = dbruce_ui::grid(tftWidth, tftHeight, STATUS_BAR_HEIGHT);
++        int count = options.size(), pages = g.pages(count);
++        if (pages < 2 || y < g.footerY || y >= tftHeight || x < 0 || x >= tftWidth) return false;
++        int page = currentIndex / g.capacity();
++        int next = page + (x < tftWidth / 2 ? -1 : 1);
++        if (next < 0 || next >= pages) return false;
++        newIndex = min(count - 1, next * g.capacity() + currentIndex % g.cols);
++        return true;
++    }
+     if (_grid.rows <= _grid.visibleRows) return false; // everything already fits on one page
+ 
+     int zoneX = _grid.x + _grid.cols * _grid.cellW;
+@@ -344,3 +367,59 @@ RESTART: // using gotos to avoid stackoverflow after many choices
+     bruceConfig.saveFile();
+     if (!returnToMenu) goto RESTART;
+ }
++
++// Original Dbruce renderer: fixed-page cards, beside-icon labels and bounded text.
++void MainMenu::drawCardCell(int index, int first, bool selected) {
++    auto g = dbruce_ui::grid(tftWidth, tftHeight, STATUS_BAR_HEIGHT);
++    int cell = index - first;
++    int x = g.x + (cell % g.cols) * g.cellW, y = g.y + (cell / g.cols) * g.cellH;
++    int w = g.cellW - 3, h = g.cellH - 3;
++    uint16_t bg = selected ? bruceConfig.priColor : bruceConfig.bgColor;
++    uint16_t fg = selected ? bruceConfig.bgColor : bruceConfig.priColor;
++    tft.fillRect(x, y, g.cellW, g.cellH, bruceConfig.bgColor);
++    tft.fillRoundRect(x, y, w, h, 4, bg);
++    tft.drawRoundRect(x, y, w, h, 4, bruceConfig.priColor);
++    if (selected) tft.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 3, bruceConfig.bgColor);
++    int icon = max(12, min(30, min(h - 8, w / 3)));
++    auto *item = static_cast<MenuItemInterface *>(options[index].hoverPointer);
++    if (item) item->drawIconInBox(x + icon / 2 + 5, y + h / 2, icon, fg, bg);
++    int textX = x + icon + 9;
++    int chars = max(1, (w - icon - 13) / LW);
++    String label = options[index].label;
++    if (label.length() > static_cast<unsigned>(chars)) label = label.substring(0, max(1, chars - 1)) + "~";
++    tft.setTextDatum(0); tft.setTextSize(FP); tft.setTextColor(fg, bg);
++    tft.drawString(label, textX, y + (h - LH * FP) / 2, 1);
++    options[index].x = x; options[index].y = y; options[index].w = w; options[index].h = h;
++}
++
++void MainMenu::drawCards(int index) {
++    int count = options.size();
++    if (count < 1) return;
++    index = max(0, min(index, count - 1));
++    if (_gridItemCount != count || _gridRotation != bruceConfigPins.rotation) {
++        buildGridLayout(count); _gridRedrawAll = true;
++    }
++    auto g = dbruce_ui::grid(tftWidth, tftHeight, STATUS_BAR_HEIGHT);
++    int first = g.first(index);
++    bool repaint = _gridRedrawAll || _gridLastIndex < 0 || g.first(_gridLastIndex) != first;
++    if (repaint) {
++        for (auto &opt : options) { opt.w = 0; opt.h = 0; }
++        drawMainBorder(false);
++        tft.fillRect(1, STATUS_BAR_HEIGHT, tftWidth - 2, tftHeight - STATUS_BAR_HEIGHT - 1, bruceConfig.bgColor);
++        for (int i = first; i < min(count, first + g.capacity()); ++i) drawCardCell(i, first, i == index);
++    } else {
++        if (_gridLastIndex != index) drawCardCell(_gridLastIndex, first, false);
++        drawCardCell(index, first, true);
++    }
++    tft.fillRect(1, g.footerY, tftWidth - 2, tftHeight - g.footerY - 1, bruceConfig.bgColor);
++    tft.setTextDatum(0); tft.setTextSize(FP); tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
++    String page = String(index / g.capacity() + 1) + "/" + String(g.pages(count));
++    tft.drawString("Dbruce " + page, g.x, g.footerY + 2, 1);
++    int labelX = g.x + 12 * LW * FP;
++    int maxChars = max(1, (tftWidth - labelX - 6) / (LW * FP));
++    tft.drawString(options[index].label.substring(0, maxChars), labelX, g.footerY + 2, 1);
++    _gridLastIndex = index; _gridScroll = first / g.cols; _gridRedrawAll = false;
++#if defined(HAS_TOUCH)
++    TouchFooter();
++#endif
++}
 diff --git a/src/core/main_menu.h b/src/core/main_menu.h
-index e8ba931..3f5704e 100644
+index e8ba931..a0acce4 100644
 --- a/src/core/main_menu.h
 +++ b/src/core/main_menu.h
 @@ -18,6 +18,9 @@
@@ -162,6 +417,15 @@ index e8ba931..3f5704e 100644
      WifiMenu wifiMenu;
  #if !defined(LITE_VERSION)
      LoRaMenu loraMenu;
+@@ -51,6 +57,8 @@ public:
+ 
+     // Grid layout rendering (bruceConfig.mainMenuStyle == MAIN_MENU_GRID)
+     void drawGrid(int index);
++    void drawCards(int index);
++    void drawCardCell(int index, int first, bool selected);
+     int gridIndexOf(MenuItemInterface *item);
+ 
+     // Registered as gridPageTapHandler (see display.h) so loopOptions() can offer a page-up/down
 diff --git a/src/core/menu_items/ScriptsMenu.cpp b/src/core/menu_items/ScriptsMenu.cpp
 index 4a3cb01..576292f 100644
 --- a/src/core/menu_items/ScriptsMenu.cpp
@@ -174,6 +438,55 @@ index 4a3cb01..576292f 100644
  
      options.push_back({"Load...", run_bjs_script});
      addOptionToMainMenu();
+diff --git a/src/core/settings.cpp b/src/core/settings.cpp
+index df8bbcb..28d4bde 100644
+--- a/src/core/settings.cpp
++++ b/src/core/settings.cpp
+@@ -335,16 +335,14 @@ void setUIColor() {
+ **********************************************************************/
+ void setMainMenuStyleMenu() {
+     options = {
+-        {"Carousel",
+-         []() { bruceConfig.setMainMenuStyle(MAIN_MENU_CAROUSEL); },
+-         bruceConfig.mainMenuStyle == MAIN_MENU_CAROUSEL},
+-        {"Grid",
+-         []() { bruceConfig.setMainMenuStyle(MAIN_MENU_GRID); },
+-         bruceConfig.mainMenuStyle == MAIN_MENU_GRID    },
++        {"Dbruce cards", []() { bruceConfig.dbruceCards = true; bruceConfig.saveFile(); }, bruceConfig.dbruceCards},
++        {"Carousel", []() { bruceConfig.setMainMenuStyle(MAIN_MENU_CAROUSEL); },
++         !bruceConfig.dbruceCards && bruceConfig.mainMenuStyle == MAIN_MENU_CAROUSEL},
++        {"Grid", []() { bruceConfig.setMainMenuStyle(MAIN_MENU_GRID); },
++         !bruceConfig.dbruceCards && bruceConfig.mainMenuStyle == MAIN_MENU_GRID},
+     };
+     addOptionToMainMenu();
+-
+-    loopOptions(options, bruceConfig.mainMenuStyle);
++    loopOptions(options, bruceConfig.dbruceCards ? 0 : bruceConfig.mainMenuStyle + 1);
+ }
+ 
+ uint16_t alterOneColorChannel565(uint16_t color, int newR, int newG, int newB) {
+diff --git a/src/modules/bjs_interpreter/dialog_js.cpp b/src/modules/bjs_interpreter/dialog_js.cpp
+index c9f11a4..f7601fe 100644
+--- a/src/modules/bjs_interpreter/dialog_js.cpp
++++ b/src/modules/bjs_interpreter/dialog_js.cpp
+@@ -170,7 +170,16 @@ JSValue native_dialogChoice(JSContext *ctx, JSValue *this_val, int argc, JSValue
+         }
+     }
+ 
+-    loopOptions(options, MENU_TYPE_REGULAR, "", 0, true);
++    char title[81] = "Menu";
++    if (argc > 1 && JS_IsString(ctx, argv[1])) {
++        JSCStringBuf titleBuffer;
++        const char *value = JS_ToCString(ctx, argv[1], &titleBuffer);
++        if (value) {
++            strncpy(title, value, sizeof(title) - 1);
++            title[sizeof(title) - 1] = '\0';
++        }
++    }
++    loopOptions(options, MENU_TYPE_REGULAR, title, 0, true);
+     options.clear();
+ 
+     return JS_NewString(ctx, result);
 diff --git a/src/modules/bjs_interpreter/interpreter.h b/src/modules/bjs_interpreter/interpreter.h
 index 971cd32..d877102 100644
 --- a/src/modules/bjs_interpreter/interpreter.h

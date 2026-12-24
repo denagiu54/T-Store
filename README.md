@@ -4,7 +4,7 @@
 
 [Download Dbruce and open the winter web flasher](https://denagiu54.github.io/T-Store/) · [Dbruce source, checks and installation](dbruce/README.md)
 
-The newest Bruce-based build adds a direct T-Shop menu entry, pinned repositories, saved copy-status and SD capacity views. Based on official Bruce 1.17. Previous T-Store builds and their documentation remain below.
+The newest Bruce-based build adds a 3x3 paged Cards UI, matching menus and T-Shop lists, and the requested neon-magenta palette. T-Shop retains pinned repositories, saved copy status and SD capacity views. Based on official Bruce 1.17. Previous T-Store builds and their documentation remain below.
 
 ---
 

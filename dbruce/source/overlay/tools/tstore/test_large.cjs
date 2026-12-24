@@ -105,9 +105,11 @@ console.log('Dbruce dashboard passed: saved job status and SD capacity, with no 
 const pinPath='/apps_data/tstore-bruce/pins.json';
 files.delete(pinPath);
 function pinFlow(flow){
+    const titles=[];
     create({...api,wifi:{...api.wifi,tstorePage(){return JSON.stringify({ok:true,items:[],next:-1});},
         tstoreDownload(){throw new Error('Pin action started a download');}},
-        dialog:{choice(){return flow.shift()||'exit';},viewText(text,title){if(title==='T-Store'||title==='Cannot start')throw new Error(text);}}}).run();
+        dialog:{choice(options,title){titles.push(title);return flow.shift()||'exit';},viewText(text,title){if(title==='T-Store'||title==='Cannot start')throw new Error(text);}}}).run();
+    assert.ok(titles.includes(repo.repo),'Repository breadcrumb was not passed to native choice');
 }
 pinFlow(['recent','0','pin','back','exit']);
 assert.deepEqual(JSON.parse(files.get(pinPath).text).items,[repo]);

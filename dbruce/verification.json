@@ -6,11 +6,11 @@
   "upstreamCommit": "2b6ba4d490bfcf94ce2574c6154537dbd5838c3d",
   "target": "lilygo-t-embed-cc1101",
   "applicationOnly": true,
-  "firmware": "firmware/Dbruce-1.17-e23eecfed800-app.bin",
-  "bytes": 4713824,
-  "sha256": "e23eecfed800d1de72fac5a500f67b2c94d87108d7afe32a36747c599c1d2f4c",
+  "firmware": "firmware/Dbruce-1.17-130fc0860743-app.bin",
+  "bytes": 4718224,
+  "sha256": "130fc0860743d1e5cbd5f8c1ca28d74156e2b7fc6711620ac573824bbfbec005",
   "partitionBytes": 4653056,
-  "remainingPartitionBytes": -60768,
+  "remainingPartitionBytes": -65168,
   "hardwareTested": false,
   "flashed": false,
   "connectedSdModified": false,
@@ -19,7 +19,8 @@
     "Actual JS/native-bridge mocks: 137 files, simulated 1 GiB, pause/failure/restart",
     "Owner search, pagination, all extension types, saved status, KiB-based SD capacity and persistent pins",
     "Pinned MicroQuickJS 0.0.6: actual app with 512000-byte heap",
-    "Web flasher production policy: bounds, security refusal, consent, backup, readback"
+    "Web flasher production policy: bounds, security refusal, consent, backup, readback",
+    "Native cards geometry: 3x3 target, page transitions, partial pages and rotation bounds"
   ],
   "limitations": [
     "Application exceeds stock slot if remainingPartitionBytes is negative; existing larger slot must be verified",
@@ -28,6 +29,9 @@
     "GitHub rate limits, no external Git LFS objects or release-page downloads"
   ],
   "changes": [
+    "Default 3x3 paged cards interface inspired by the pictured Vandeta grid",
+    "Matching native submenu and T-Shop choice lists",
+    "Legacy carousel/grid remain selectable; requested neon palette on first launch",
     "Direct T-Shop main-menu entry with original storefront icon",
     "Dbruce firmware version and menu title",
     "Pinned repositories with persistent commit snapshots",
@@ -35,5 +39,5 @@
     "SD capacity and destination view",
     "Firmware-focused winter website"
   ],
-  "interface": "Existing Bruce carousel and grid, respecting saved themes. No Vandeta crown, branding or code copied."
+  "interface": "Original Dbruce paged-card renderer with existing Bruce icons and a first-launch neon magenta palette. Layout inspired by Vandeta device screenshots; no Vandeta branding, crown or source code copied."
 }
