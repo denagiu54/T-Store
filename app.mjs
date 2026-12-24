@@ -9,6 +9,7 @@ const release=()=>releases[Number($('release').value)];
 const slot=()=>table?.partitions.find(p=>String(p.offset)===$('slot').value);
 const key=()=>slot()?`${slot().offset}:${slot().size}`:'';
 function sync(){
+    document.querySelectorAll('[data-verified-download]').forEach(button=>button.disabled=busy);
     $('connect').disabled=busy||!!loader||!release()||!$('board').checked||!('serial' in navigator);
     $('release').disabled=busy||!!loader||!releases.length;
     $('board').disabled=busy||!!loader;
@@ -80,7 +81,12 @@ $('disconnect').onclick=()=>operation(async()=>{
 });
 $('slot').onchange=()=>{backupKey='';$('confirm').checked=false;sync();};
 $('confirm').onchange=sync;$('board').onchange=sync;
-$('release').onchange=()=>{$('release-note').textContent=release()?.note||'';sync();};
+function showSelectedBuild(){
+    const item=release();
+    $('release-note').textContent=item?.note||'';
+    if($('selected-build'))$('selected-build').textContent=item?`${item.name} · ${item.bytes.toLocaleString()} bytes · build ${item.sha256.slice(0,12)}`:'';
+}
+$('release').onchange=()=>{showSelectedBuild();sync();};
 function card(item){
     const article=document.createElement('article');article.className='build-card';
     const tag=document.createElement('span');tag.className='tag';tag.textContent=item.badge;article.append(tag);
@@ -91,7 +97,16 @@ function card(item){
         const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;if(label==='Build status'&&item.remainingBytes<0)dd.className='warning';dl.append(dt,dd);
     }article.append(dl);
     const note=document.createElement('p');note.textContent=item.note;if(item.remainingBytes<0)note.className='warning';article.append(note);
-    const a=document.createElement('a');a.className='button';a.href=item.url;a.textContent='Download app-only BIN ↓';article.append(a);
+    const a=document.createElement('button');a.className='button';a.dataset.verifiedDownload='';a.textContent='Verify & download app BIN ↓';
+    a.onclick=()=>{if(busy)return;operation(async()=>{
+        log(`Downloading ${item.name} for your computer…`);
+        const response=await fetch(item.url,{cache:'no-store'});
+        if(!response.ok)throw Error('Firmware download returned HTTP '+response.status);
+        const bytes=await verifyImage(new Uint8Array(await response.arrayBuffer()),item);
+        download(bytes,item.url.substring(item.url.lastIndexOf('/')+1));
+        log(`Complete BIN verified: ${bytes.length.toLocaleString()} bytes; SHA-256 ${item.sha256}. If you copy it to microSD, check the copied file has the same size before installing.`);
+        status('DOWNLOAD VERIFIED');
+    });};article.append(a);
     const hash=document.createElement('p');hash.className='hash';hash.textContent='SHA-256 '+item.sha256;article.append(hash);return article;
 }
 try{
@@ -100,7 +115,7 @@ try{
     if(!Array.isArray(releases)||!releases.length)throw Error('No builds in manifest.');
     for(const item of releases)if(!/^https:\/\/raw\.githubusercontent\.com\/denagiu54\/T-Store\/main\//.test(item.url)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.bytes))throw Error('Invalid build manifest.');
     $('builds').replaceChildren(...releases.map(card));$('release').replaceChildren(...releases.map((item,index)=>new Option(item.name,String(index))));
-    $('release-note').textContent=release().note;
+    showSelectedBuild();
     if(!('serial' in navigator))log('Web Serial is unavailable in this browser. Use desktop Chrome or Edge; direct downloads still work.');
     sync();
 }catch(error){$('builds').textContent='Build information could not be loaded. See the GitHub repository for downloads.';log(error.message);status('UNAVAILABLE');}
