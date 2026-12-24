@@ -1,6 +1,6 @@
 {
   "app": "qDbruce",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "python": "3.11.0",
   "qt": "6.8.3",
   "pyserial": "3.5",
@@ -21,5 +21,12 @@
     "Flipper-specific backup/restore/erase/reinstall controls are disabled; unknown device fields are not fabricated"
   ],
   "interface": "qT-Embed reference layout, fonts and GPL assets; Dbruce backend",
-  "referenceCommit": "fcb9e73efa7fe7bbab5583ff82a66fbfe94abeac"
+  "referenceCommit": "fcb9e73efa7fe7bbab5583ff82a66fbfe94abeac",
+  "visualPolish": [
+    "Accent-derived backgrounds and controls",
+    "Optional subtle scanline animation",
+    "Keyboard focus and themed sliders",
+    "Bounded information values and row separators",
+    "Visible qFlipper inspiration credit"
+  ]
 }

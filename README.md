@@ -8,6 +8,8 @@ The newest Bruce-based build adds a 3x3 paged Cards UI, matching menus and T-Sho
 
 ## Desktop companion
 
+**Original idea inspired by [qFlipper](https://github.com/flipperdevices/qFlipper)** by Flipper Devices and its contributors, with the T-Embed interface reference and licensed assets from [qT-Embed](https://github.com/Sor3nt/qT-Embed). qDbruce is an independent adaptation for Dbruce.
+
 [qDbruce for Windows](qdbruce/README.md) provides a qT-Embed-style desktop interface for Dbruce, with USB display/navigation, an authenticated WebUI SD file manager, local BIN verification, logs and themes. Hardware testing remains; its drawing-stream preview is not a pixel-perfect mirror. [Download a Windows build](https://github.com/denagiu54/T-Store/actions/workflows/qdbruce-windows.yml).
 
 ---

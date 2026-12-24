@@ -22,7 +22,7 @@ from webclient import WebClient, Cancelled
 
 ROOT = Path(__file__).resolve().parent
 SITE = 'https://denagiu54.github.io/T-Store/'
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 
 def color565(value):
     return QColor(((value >> 11) & 31) * 255 // 31, ((value >> 5) & 63) * 255 // 63, (value & 31) * 255 // 31)

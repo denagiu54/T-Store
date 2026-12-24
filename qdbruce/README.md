@@ -1,7 +1,17 @@
 # qDbruce
 
 A Windows desktop companion for Dbruce on the LilyGO T-Embed CC1101 Plus.
-Version **0.2.0** rebuilds the interface around the supplied qT-Embed reference:
+
+**The idea is inspired by [qFlipper](https://github.com/flipperdevices/qFlipper),
+by Flipper Devices and its contributors. The T-Embed layout and licensed assets
+come from [qT-Embed](https://github.com/Sor3nt/qT-Embed).** qDbruce adapts that
+desktop-companion idea to Dbruce; it is an independent project.
+
+Version 0.3.0 adds a subtle optional scanline, consistent accent-derived control
+colours, clearer keyboard focus, styled theme sliders and tidier information
+rows. The theme dialog can be moved by its header. Turn off **Animate scanline**
+in Theme for a static background. Connection and transfer behaviour is unchanged.
+Version **0.3.0** rebuilds the interface around the supplied qT-Embed reference:
 an 830×500 frameless window, the same bundled pixel fonts and device line art,
 green grid, icon tabs, information panel, advanced controls, root-drive file
 browser, Logs footer and theme controls. Dbruce's name and actual data replace
@@ -13,7 +23,7 @@ Flipper RPC. Unknown device fields show a dash or “not reported”; controls f
 unsupported backup, restore, erase and reinstall operations stay disabled.
 The Update button opens the existing verified-slot web flasher.
 
-![qDbruce 0.2.0 disconnected window](assets/preview.png)
+![qDbruce 0.3.0 disconnected window](assets/preview.png)
 
 ## Run on Windows
 

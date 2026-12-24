@@ -40,15 +40,27 @@ def tint_image(color):
     return QPixmap.fromImage(QImage(data,source.width(),source.height(),source.bytesPerLine(),QImage.Format.Format_RGBA8888).copy())
 
 class ReferencePanel(QWidget):
-    def __init__(self,parent):super().__init__(parent);self.accent=ACCENT
+    def __init__(self,parent):
+        super().__init__(parent);self.accent=ACCENT;self.phase=0;self.animate=True
+        self.timer=QTimer(self);self.timer.timeout.connect(self.advance);self.timer.start(50)
+    def advance(self):
+        if self.animate and self.window().isVisible() and not self.window().isMinimized():
+            self.phase=(self.phase+5)%(self.height()+180);self.update()
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
         path=QPainterPath();path.addRoundedRect(QRectF(1.5,1.5,self.width()-3,self.height()-3),9,9)
-        p.setClipPath(path);gradient=QLinearGradient(0,0,0,self.height());gradient.setColorAt(0,QColor('#000906'));gradient.setColorAt(1,QColor('#001c14'));p.fillPath(path,gradient)
+        hue,sat,_,_=QColor(self.accent).getHslF()
+        p.setClipPath(path);gradient=QLinearGradient(0,0,0,self.height());gradient.setColorAt(0,QColor.fromHslF(max(0,hue),sat,.017));gradient.setColorAt(1,QColor.fromHslF(max(0,hue),sat,.048));p.fillPath(path,gradient)
         grid=QColor(self.accent);grid.setAlpha(38);p.setPen(QPen(grid,1.5))
         step=(self.width()-6)/30
         for i in range(1,45):
             pos=int(3+i*step);p.drawLine(pos,3,pos,self.height()-3);p.drawLine(3,pos,self.width()-3,pos)
+        if self.animate:
+            band=QLinearGradient(0,self.phase-180,0,self.phase)
+            transparent=QColor(self.accent);transparent.setAlpha(0)
+            glow=QColor(self.accent);glow.setAlpha(12)
+            band.setColorAt(0,transparent);band.setColorAt(.82,glow);band.setColorAt(1,transparent)
+            p.fillRect(QRectF(3,self.phase-180,self.width()-6,180),band)
         p.setClipping(False);p.setPen(QPen(QColor(self.accent),3));p.setBrush(Qt.BrushStyle.NoBrush);p.drawPath(path)
 
 class StatusLabel(QLabel):
@@ -63,13 +75,14 @@ class PortCombo(QComboBox):
 class HiddenToggle(QCheckBox):
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing);p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor('#005f49'));p.drawRoundedRect(QRectF(0,7,32,17),9,9)
-        p.setBrush(self.palette().color(self.foregroundRole()) if self.isChecked() else QColor('#24745c'));p.drawEllipse(QRectF(16 if self.isChecked() else 1,8,15,15))
+        accent=self.palette().color(self.foregroundRole())
+        p.setBrush(accent.darker(340));p.drawRoundedRect(QRectF(0,7,32,17),9,9)
+        p.setBrush(accent if self.isChecked() else accent.darker(220));p.drawEllipse(QRectF(16 if self.isChecked() else 1,8,15,15))
         p.setPen(self.palette().color(self.foregroundRole()));p.setFont(pixel_font(size=22));p.drawText(38,23,self.text())
 
 class DriveButton(QPushButton):
     def paintEvent(self,event):
-        p=QPainter(self);p.fillRect(self.rect(),QColor('#001c14') if self.underMouse() else QColor('black'))
+        p=QPainter(self);p.fillRect(self.rect(),self.palette().color(self.foregroundRole()).darker(650) if self.underMouse() else QColor('black'))
         self.icon().paint(p,(self.width()-36)//2,0,36,36)
         p.setPen(self.palette().color(self.foregroundRole()));p.setFont(self.font())
         p.drawText(QRectF(0,40,self.width(),30),Qt.AlignmentFlag.AlignHCenter,self.text())
@@ -80,8 +93,10 @@ class InfoLabel(QLabel):
     def paintEvent(self,event):
         p=QPainter(self);p.setClipRect(self.rect());p.setPen(self.palette().color(self.foregroundRole()))
         for i,(key,value) in enumerate(self.rows):
+            line=QColor(self.palette().color(self.foregroundRole()));line.setAlpha(30);p.setPen(line);p.drawLine(4,30+i*27,self.width()-4,30+i*27)
+            p.setPen(self.palette().color(self.foregroundRole()))
             p.setFont(pixel_font(size=32));p.drawText(124-p.fontMetrics().horizontalAdvance(key),24+i*27,key)
-            p.setFont(pixel_font(size=26));p.drawText(140,24+i*27,value)
+            p.setFont(pixel_font(size=26));p.drawText(140,24+i*27,p.fontMetrics().elidedText(value,Qt.TextElideMode.ElideRight,self.width()-143))
 
 def build_window(w):
     from main import DeviceView
@@ -96,7 +111,7 @@ def build_window(w):
                 p.drawImage(screen,self.image)
             elif getattr(w,'usb_online',False):
                 screen=QRectF(self.width()*61/360,self.height()*34/156,self.width()*164/360,self.height()*88/156)
-                p.fillRect(screen,QColor('#001c14'));p.setPen(QColor(w.accent));p.setFont(pixel_font(size=24));p.drawText(screen,Qt.AlignmentFlag.AlignCenter,'DBRUCE\nDISPLAY STOPPED')
+                p.fillRect(screen,QColor(w.accent).darker(650));p.setPen(QColor(w.accent));p.setFont(pixel_font(size=24));p.drawText(screen,Qt.AlignmentFlag.AlignCenter,'DBRUCE\nDISPLAY STOPPED')
         def mouseDoubleClickEvent(self,event):controls_dialog(w)
 
     for name in ('Born2bSportyV2.ttf','haxrcorp-4089.ttf','ProggySquare.ttf'):
@@ -107,6 +122,9 @@ def build_window(w):
     center=QWidget();center.setObjectName('root');w.setCentralWidget(center)
     panel=ReferencePanel(center);panel.setGeometry(10,30,804,394);w.reference_panel=panel
     author=QLabel('DENAGIU54',panel);author.setGeometry(712,5,80,18);author.setFont(pixel_font(size=18));author.setObjectName('author')
+    from main import VERSION
+    version=QLabel('qDbruce '+VERSION,panel);version.setGeometry(16,365,160,20);version.setFont(pixel_font(size=18));version.setObjectName('muted')
+    credit=QLabel('INSPIRED BY qFlipper',panel);credit.setGeometry(530,365,256,20);credit.setAlignment(Qt.AlignmentFlag.AlignRight);credit.setFont(pixel_font(size=18));credit.setObjectName('muted');credit.setToolTip('Original idea: qFlipper by Flipper Devices. T-Embed layout/assets: qT-Embed contributors. See GitHub for credits and licences.')
     close=QPushButton('×',center);close.setObjectName('window-control');close.setGeometry(794,0,30,28);close.clicked.connect(w.close)
     minimize=QPushButton('−',center);minimize.setObjectName('window-control');minimize.setGeometry(760,0,30,28);minimize.clicked.connect(w.showMinimized)
     # Native system move keeps drag behaviour and multi-monitor placement correct.
@@ -119,7 +137,7 @@ def build_window(w):
         item=QLabel(text,parent);item.setFont(pixel_font(size=font));item.setGeometry(x,y,width,height);return item
     def button(text,parent,x,y,width,height,callback,ico=None):
         item=QPushButton(text,parent);item.setFont(pixel_font());item.setGeometry(x,y,width,height);item.clicked.connect(callback)
-        if ico:item.setIcon(icon(ico,w.accent));item.setIconSize(QSize(24,24))
+        if ico:item.setProperty('referenceIcon',ico);item.setIcon(icon(ico,w.accent));item.setIconSize(QSize(24,24))
         return item
     w.com_label=label('COM PORT',panel,16,10,150,20,18)
     w.ports=PortCombo(panel);w.ports.window_owner=w;w.ports.setGeometry(16,28,150,42);w.ports.setFont(pixel_font(size=22))
@@ -299,6 +317,9 @@ def job_finished(w):
 
 def apply_theme(w):
     c=w.accent;w.reference_panel.accent=c;w.reference_panel.update()
+    hue,saturation,_,_=QColor(c).getHslF()
+    shade=lambda level:QColor.fromHslF(max(0,hue),saturation*.86,level).name()
+    background,hover,muted,edge=shade(.085),shade(.14),shade(.27),shade(.18)
     sheet='''QWidget{background:transparent;color:C} QWidget#root{background:black}
 QPushButton{border:2px solid C;border-radius:5px;background:#003428;padding:0 6px} QPushButton:hover{background:#00513b} QPushButton:disabled{color:#24634f;border-color:#24634f;background:transparent}
 QPushButton#window-control{border:0;background:black;font-family:Consolas;font-size:23px;border-radius:0} QPushButton#connect-heading{border:0;background:transparent} QPushButton#link{border:0;background:transparent}
@@ -308,16 +329,29 @@ QLineEdit,QComboBox{border:2px solid C;border-radius:5px;background:#003428;padd
 QTreeWidget{border:0;background:black;font-size:26px;selection-background-color:#064c39} QHeaderView::section{border:0;background:#002a1d;color:C;font-size:24px} QPlainTextEdit{border:1px solid C;background:black;font-family:ProggySquareTT;font-size:16px}
 QProgressBar{border:0;background:transparent} QProgressBar::chunk{background:C} QCheckBox{font-size:22px} QDialog,QMenu{background:black} QMenu::item:selected{background:#034c35}
 QPushButton#drive{border:0;background:black;text-align:center;padding:0} QPushButton#erase{color:#f35a21;border-color:#74321c} QWidget#file-pane{background:black}
+QPushButton:focus,QLineEdit:focus,QComboBox:focus{border:2px solid C;background:#00513b}
+QTabBar::tab:hover:!selected{background:#003428} QToolTip{border:1px solid C;background:black;color:C;font-size:24px;padding:7px}
+QSlider::groove:horizontal{height:6px;border-radius:3px;background:#24634f} QSlider::sub-page:horizontal{background:C;border-radius:3px}
+QSlider::handle:horizontal{width:14px;height:14px;margin:-5px 0;border-radius:8px;background:C;border:2px solid black}
+QLabel#muted{color:#24634f}
 '''
+    for old,new in {'#003428':background,'#00372b':background,'#00513b':hover,'#24634f':muted,'#1a7056':muted,'#001f17':shade(.045),'#096448':edge,'#064c39':edge,'#002a1d':shade(.07),'#034c35':edge}.items():sheet=sheet.replace(old,new)
     w.setStyleSheet(sheet.replace(':C',':'+c).replace('solid C','solid '+c))
+    for button in w.findChildren(QPushButton):
+        name=button.property('referenceIcon')
+        if name:button.setIcon(icon(name,c))
     for index,name in enumerate(('info','wrench','file-symbolic')):w.tabs.setTabIcon(index,icon(name,'#001c14' if index==w.tabs.currentIndex() else c))
     w.theme_button.setIcon(icon('wrench',c));w.logs_button.setIcon(icon('arrow-up' if w.log.isVisible() else 'arrow-down',c))
     w.usb_plug.setPixmap(icon('typec',c,159,37).pixmap(159,37))
+    w.drive_internal.setIcon(icon('location-internal',c));w.drive_sd.setIcon(icon('location-sdcard',c))
     w.device.art=tint_image(c);w.waiting_device.art=w.device.art;w.device.update();w.waiting_device.update()
 
 def theme_dialog(w):
     from PySide6.QtWidgets import QGridLayout,QSlider
-    dialog=QDialog(w);dialog.setWindowTitle('THEME COLOR');dialog.setWindowFlag(Qt.WindowType.FramelessWindowHint);dialog.setFixedWidth(520)
+    class ThemeDialog(QDialog):
+        def mousePressEvent(self,event):
+            if event.button()==Qt.MouseButton.LeftButton and event.position().y()<50 and self.windowHandle():self.windowHandle().startSystemMove()
+    dialog=ThemeDialog(w);dialog.setWindowTitle('THEME COLOR');dialog.setWindowFlag(Qt.WindowType.FramelessWindowHint);dialog.setFixedWidth(520)
     layout=QVBoxLayout(dialog);layout.setContentsMargins(20,15,20,20)
     header=QHBoxLayout();title=QLabel('THEME COLOR');title.setFont(pixel_font());header.addWidget(title);header.addStretch()
     close=QPushButton('×');close.setFixedSize(30,30);close.clicked.connect(dialog.close);header.addWidget(close);layout.addLayout(header)
@@ -332,6 +366,7 @@ def theme_dialog(w):
     timer.timeout.connect(changed)
     for text,maximum,value in [('HUE',359,max(0,int(hue*359))),('SATURATION',100,int(saturation*100)),('BRIGHTNESS',100,int(lightness*100))]:
         row=QHBoxLayout();row.addWidget(QLabel(text));slider=QSlider(Qt.Orientation.Horizontal);slider.setRange(0,maximum);slider.setValue(value);slider.valueChanged.connect(lambda _:timer.start(160));sliders.append(slider);row.addWidget(slider);layout.addLayout(row)
+    motion=QCheckBox('ANIMATE SCANLINE');motion.setChecked(w.reference_panel.animate);motion.toggled.connect(lambda checked:setattr(w.reference_panel,'animate',checked));layout.addWidget(motion)
     done=QPushButton('DONE');done.clicked.connect(dialog.accept);layout.addWidget(done);dialog.exec()
 
 def controls_dialog(w):
