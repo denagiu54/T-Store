@@ -5,6 +5,7 @@ import queue
 import struct
 import sys
 import threading
+import time
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -22,7 +23,7 @@ from webclient import WebClient, Cancelled
 
 ROOT = Path(__file__).resolve().parent
 SITE = 'https://denagiu54.github.io/T-Store/'
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 
 def color565(value):
     return QColor(((value >> 11) & 31) * 255 // 31, ((value >> 5) & 63) * 255 // 63, (value & 31) * 255 // 31)
@@ -32,6 +33,8 @@ class SerialWorker(QThread):
     information = Signal(str)
     drawings = Signal(object)
     connected = Signal(bool)
+    state = Signal(str)
+    failed = Signal(str)
 
     def __init__(self, port):
         super().__init__(); self.port = port; self.stop = threading.Event(); self.commands = queue.Queue(64)
@@ -47,14 +50,27 @@ class SerialWorker(QThread):
             self.message.emit('Navigation queue full; wait for the device')
 
     def run(self):
-        connection, streaming = None, False
+        connection, streaming, failure = None, False, None
         try:
             connection = serial.Serial(port=None, baudrate=115200, timeout=.08, write_timeout=2)
             connection.dtr = False; connection.rts = False
             connection.port = self.port; connection.open()
             decoder = StreamDecoder(); info_buffer = None
+            self.state.emit('Checking Dbruce on '+self.port+'…')
+            connection.write(b'info\n'); connection.flush()
+            handshake=bytearray(); deadline=time.monotonic()+5
+            while not self.stop.is_set() and time.monotonic()<deadline:
+                chunk=connection.read(min(max(connection.in_waiting,1),4096))
+                if chunk:handshake.extend(chunk)
+                if len(handshake)>8192:raise ValueError('Device identification response exceeded 8 KiB')
+                if b'Bruce v' in handshake and b'Device:' in handshake and b'# ' in handshake:break
+            if self.stop.is_set():return
+            identity=handshake.decode('utf-8',errors='replace')
+            if 'Bruce v' not in identity or 'Device:' not in identity:
+                raise ValueError('No Dbruce/Bruce reply on '+self.port+'. Boot Dbruce and close qT-Embed, serial monitors or other apps using this port.')
             self.connected.emit(True)
-            self.commands.put('info')
+            self.information.emit(identity.strip());self.message.emit('Recognized firmware on '+self.port+'\n'+identity.strip())
+            self.commands.put('display start')
             while not self.stop.is_set():
                 try:
                     cmd = self.commands.get_nowait()
@@ -78,7 +94,7 @@ class SerialWorker(QThread):
                                 self.information.emit(info_buffer[:8192].decode('utf-8', errors='replace').strip())
                                 info_buffer = None
         except Exception as error:
-            self.message.emit('USB connection: ' + str(error))
+            failure='USB connection: '+str(error);self.message.emit(failure)
         finally:
             if connection and connection.is_open:
                 try:
@@ -88,6 +104,7 @@ class SerialWorker(QThread):
                     pass
                 connection.close()
             self.connected.emit(False)
+            if failure:self.failed.emit(failure)
 
 class Job(QThread):
     result = Signal(object)
@@ -232,21 +249,27 @@ class Window(QMainWindow):
         self.reference_usb_state(connected)
 
     def connect_usb(self):
-        if self.worker and self.worker.isRunning(): self.worker.stop.set(); return
+        if self.worker and self.worker.isRunning():
+            self.auto_connect_paused=True;self.worker.stop.set();return
         try: port=self.reference_resolve()
         except ValueError as e: self.error(str(e)); return
         if not port: return
-        self.worker=SerialWorker(port); self.worker.message.connect(self.message); self.worker.information.connect(self.reference_info); self.worker.drawings.connect(self.device.apply); self.worker.connected.connect(self.usb_state); self.worker.start()
+        self.worker=SerialWorker(port); self.worker.message.connect(self.message); self.worker.information.connect(self.reference_info); self.worker.drawings.connect(self.device.apply); self.worker.connected.connect(self.usb_state)
+        self.worker.state.connect(self.status.setText);self.worker.failed.connect(self.connection_failed);self.worker.start()
+
+    def connection_failed(self,text):
+        self.status.setText(text);self.auto_retry_after=time.monotonic()+10
 
     def command(self,cmd):
         if not self.worker or not self.worker.isRunning(): self.error('Connect USB first'); return
         self.worker.command(cmd)
 
     def start_display(self):
-        self.device.reset(); self.command('display start')
+        self.device.reset(); self.device.stream_waiting=True; self.command('display start')
         self.message('Display enabled. Navigate once to repaint the device menu. Image assets and fonts may differ.')
 
     def stop_display(self):
+        self.device.stream_waiting=False; self.device.update()
         self.command('display stop')
 
     def save_screen(self):

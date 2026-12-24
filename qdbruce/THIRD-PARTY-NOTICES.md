@@ -1,6 +1,6 @@
 # qDbruce runtime notices
 
-qDbruce 0.3.0 is GPL-3.0-or-later. App source and build instructions:
+qDbruce 0.3.1 is GPL-3.0-or-later. App source and build instructions:
 https://github.com/denagiu54/T-Store/tree/main/qdbruce
 
 The original desktop-companion idea is inspired by qFlipper by Flipper Devices

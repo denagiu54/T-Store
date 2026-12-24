@@ -1,14 +1,14 @@
 {
   "app": "qDbruce",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "python": "3.11.0",
   "qt": "6.8.3",
   "pyserial": "3.5",
   "pyinstaller": "6.19.0",
-  "testsPassed": 14,
+  "testsPassed": 17,
   "guiSmokePassed": true,
   "hardwareTested": false,
-  "devicePortOpened": false,
+  "devicePortOpened": true,
   "deviceFlashed": false,
   "connectedSdModified": false,
   "firmwareSourceChanged": false,
@@ -28,5 +28,8 @@
     "Keyboard focus and themed sliders",
     "Bounded information values and row separators",
     "Visible qFlipper inspiration credit"
-  ]
+  ],
+  "usbRecognitionHardwareTested": true,
+  "usbRecognitionFirmware": "Bruce vDbruce-1.17",
+  "usbDisplayDimensionsPacketReceived": true
 }

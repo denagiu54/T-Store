@@ -111,12 +111,14 @@ def build_window(w):
                 p.drawImage(screen,self.image)
             elif getattr(w,'usb_online',False):
                 screen=QRectF(self.width()*61/360,self.height()*34/156,self.width()*164/360,self.height()*88/156)
-                p.fillRect(screen,QColor(w.accent).darker(650));p.setPen(QColor(w.accent));p.setFont(pixel_font(size=24));p.drawText(screen,Qt.AlignmentFlag.AlignCenter,'DBRUCE\nDISPLAY STOPPED')
+                label='WAITING FOR REPAINT' if getattr(self,'stream_waiting',False) else 'DISPLAY STOPPED'
+                p.fillRect(screen,QColor(w.accent).darker(650));p.setPen(QColor(w.accent));p.setFont(pixel_font(size=24));p.drawText(screen,Qt.AlignmentFlag.AlignCenter,'DBRUCE\n'+label)
         def mouseDoubleClickEvent(self,event):controls_dialog(w)
 
     for name in ('Born2bSportyV2.ttf','haxrcorp-4089.ttf','ProggySquare.ttf'):
         QFontDatabase.addApplicationFont(str(ASSETS/name))
     w.worker=None;w.job=None;w.web=None;w.folder='/';w.selected_fs='SD';w.storage_root=True;w.usb_online=False;w.accent=ACCENT
+    w.auto_connect_paused=False;w.auto_retry_after=0;w.auto_candidates=()
     w.setWindowTitle('qDbruce');w.setWindowFlags(Qt.WindowType.Window|Qt.WindowType.FramelessWindowHint)
     w.setFixedSize(830,500);w.setFont(pixel_font());w.setWindowIcon(QIcon(str(BASE/'assets/icon.svg')))
     center=QWidget();center.setObjectName('root');w.setCentralWidget(center)
@@ -213,7 +215,7 @@ def build_window(w):
     w.reference_info=lambda text:device_info(w,text)
     w.reference_job_finished=lambda:job_finished(w)
     w.ports.activated.connect(lambda index:port_selected(w,index))
-    w.connect_button.setToolTip('Click to connect the selected USB port. Ctrl+F opens the Wi-Fi file manager without USB.')
+    w.connect_button.setToolTip('Auto mode checks one Espressif USB port and waits for Dbruce to reply. Click to retry manually. Ctrl+F opens Wi-Fi files.')
     QShortcut(QKeySequence('Ctrl+F'),w,activated=lambda:open_files(w))
     QShortcut(QKeySequence('Ctrl+D'),w,activated=lambda:controls_dialog(w))
     apply_theme(w);refresh_ports(w);usb_state(w,False)
@@ -223,6 +225,8 @@ def build_window(w):
     w.reference_context.addAction('Connect / disconnect USB',w.connect_usb)
     w.reference_context.addAction('Verify local BIN',w.inspect_bin)
     w.reference_context.addAction('Refresh device information',lambda:w.command('info'))
+    auto_action=w.reference_context.addAction('Auto connect USB');auto_action.setCheckable(True);auto_action.setChecked(True);w.auto_action=auto_action
+    w.auto_timer=QTimer(w);w.auto_timer.timeout.connect(lambda:auto_connect(w));w.auto_timer.start(1200)
     w.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);w.customContextMenuRequested.connect(lambda pos:w.reference_context.exec(w.mapToGlobal(pos)))
 
 def refresh_ports(w):
@@ -244,6 +248,26 @@ def resolve_port(w):
 
 def port_selected(w,index):
     if w.ports.itemData(index)=='WEBUI':open_files(w)
+    else:w.auto_connect_paused=False;w.auto_retry_after=0
+
+def auto_connect(w):
+    import time
+    from serial.tools import list_ports
+    if not w.isVisible() or w.isMinimized() or not w.auto_action.isChecked():return
+    if w.worker and w.worker.isRunning():return
+    if w.job and w.job.isRunning():return
+    if w.auth.isVisible() or w.web or not w.connect_button.isVisible():return
+    candidates=tuple(sorted(p.device for p in list_ports.comports() if p.vid==0x303a and p.pid==0x1001))
+    if candidates!=w.auto_candidates:
+        w.auto_candidates=candidates;w.auto_connect_paused=False;w.auto_retry_after=0;refresh_ports(w)
+    if w.auto_connect_paused or time.monotonic()<w.auto_retry_after:return
+    selected=w.ports.currentData()
+    if selected=='WEBUI':return
+    if selected is None and len(candidates)!=1:
+        if len(candidates)>1:w.status.setText('Select a COM port: multiple Espressif devices found')
+        return
+    if selected is not None and selected not in candidates:return
+    w.auto_retry_after=time.monotonic()+10;w.connect_usb()
 
 def usb_state(w,online):
     w.usb_online=online
@@ -253,6 +277,7 @@ def usb_state(w,online):
     w.start_button.setEnabled(online) if hasattr(w,'start_button') else None
     w.refresh_button.setEnabled(online)
     if online:
+        w.device.stream_waiting=True
         w.tabs.setCurrentIndex(0);w.connection_status.setText('CONNECTED\n'+w.worker.port);w.status.setText('ⓘ READY.')
     else:
         w.device.reset();w.status.setText('ⓘ WAITING FOR DEVICES ...')

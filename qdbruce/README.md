@@ -11,7 +11,7 @@ Version 0.3.0 adds a subtle optional scanline, consistent accent-derived control
 colours, clearer keyboard focus, styled theme sliders and tidier information
 rows. The theme dialog can be moved by its header. Turn off **Animate scanline**
 in Theme for a static background. Connection and transfer behaviour is unchanged.
-Version **0.3.0** rebuilds the interface around the supplied qT-Embed reference:
+Version **0.3.1** rebuilds the interface around the supplied qT-Embed reference:
 an 830×500 frameless window, the same bundled pixel fonts and device line art,
 green grid, icon tabs, information panel, advanced controls, root-drive file
 browser, Logs footer and theme controls. Dbruce's name and actual data replace
@@ -38,9 +38,8 @@ GitHub may require sign-in to download workflow artifacts.
 ## USB display and controls
 
 1. Boot Dbruce normally. Close any other program using its serial port.
-2. Choose the COM port, or leave **AUTO (DETECT)** selected, then click
-   **CONNECT YOUR T-EMBED**. Auto detect opens a port only after that click
-   and only when exactly one Espressif port is present.
+2. Leave **AUTO (DETECT)** selected to connect when one matching USB port is found. You can also choose a COM port, then click
+   **CONNECT YOUR T-EMBED**. The app verifies the actual firmware reply before reporting a connection.
 3. Double-click the device image or press **Ctrl+D** for display/navigation
    controls, then **Start display**. Navigate once to repaint the menu.
 4. Use Previous, Next, Select and Back; screenshots save locally as PNG.
@@ -49,8 +48,10 @@ The COM menu also offers **Wi-Fi file manager**. Right-click the main window
 for refresh, USB disconnect, display controls and **Verify local BIN**. **Logs**
 expands the window; **Theme** offers presets and hue/saturation/brightness.
 
-No port is opened automatically. DTR/RTS are set false before opening the
-115200-baud connection. Display streaming is explicitly started and stopped.
+Auto mode now checks for exactly one native Espressif USB port (303A:1001), then opens it and sends the read-only info command. Connected is shown only after a Bruce/Dbruce identity reply. Multiple matching ports require manual selection. Right-click and uncheck Auto connect USB to disable discovery. Busy or unsupported ports produce an error and a bounded retry delay.
+
+DTR/RTS are set false before opening the
+115200-baud connection. Display streaming starts after a successful identity handshake. It can also be started and stopped from the controls dialog. The first screen may require an encoder turn to repaint.
 On disconnect the app attempts to stop its stream and closes the serial port.
 
 The display is reconstructed from Bruce's existing TFT drawing-command stream.
@@ -144,3 +145,7 @@ in the portable package. The corresponding app source is in this directory.
 [Report a bug or suggest a change](https://github.com/denagiu54/T-Store/issues).
 Include app version, firmware build, board, connection type and exact error.
 Remove credentials and private information from logs before posting them.
+
+## USB recognition fix in 0.3.1
+
+Earlier desktop builds waited for a click on the large connect heading. This build adds automatic single-port discovery, a real identity handshake, clear failure messages and an automatic display-stream request. On the development T-Embed, COM4 returned Bruce vDbruce-1.17; the actual worker recognized it and received the display dimensions packet. Initial pixel content still needs a device repaint. File transfers, long-running USB sessions and reconnect behaviour need further physical testing. No firmware, SD files or partitions were changed during that check.
