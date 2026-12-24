@@ -1,0 +1,28 @@
+name: qDbruce Windows build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'qdbruce/**'
+      - '.github/workflows/qdbruce-windows.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Build and test portable app
+        working-directory: qdbruce
+        shell: pwsh
+        run: ./build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qDbruce-Windows-x64
+          path: qdbruce/dist/qDbruce/
+          if-no-files-found: error
+          retention-days: 30

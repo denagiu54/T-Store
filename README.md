@@ -6,6 +6,10 @@
 
 The newest Bruce-based build adds a 3x3 paged Cards UI, matching menus and T-Shop lists, and a neon-magenta palette. T-Shop retains pinned repositories, saved copy status and SD capacity views. Based on official Bruce 1.17. Previous T-Store builds and their documentation remain below.
 
+## Desktop companion
+
+[qDbruce for Windows](qdbruce/README.md) provides a qT-Embed-style desktop interface for Dbruce, with USB display/navigation, an authenticated WebUI SD file manager, local BIN verification, logs and themes. This first version needs hardware testing; its drawing-stream preview is not a pixel-perfect mirror. [Download a Windows build](https://github.com/denagiu54/T-Store/actions/workflows/qdbruce-windows.yml).
+
 ---
 
 <p align="center"><strong>Find a repo. Pick a file or folder. Copy it straight to your microSD.</strong></p>

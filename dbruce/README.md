@@ -14,6 +14,14 @@ to reopen saved commit snapshots without searching; unpin from the repo browser.
 Existing files are
 preserved. Downloads are never automatically executed, extracted or flashed.
 
+## Desktop companion
+
+[qDbruce](../qdbruce/README.md) is a Windows companion with a qT-Embed-style
+interface. It uses Dbruce's existing USB drawing/navigation commands and WebUI
+file APIs; no extra firmware update is needed to expose those APIs. Actual
+hardware compatibility remains untested. File transfers currently need WebUI
+over Wi-Fi; the display reconstructs drawing commands with some visual limits.
+
 ## Cards interface
 
 The default home screen now uses a **3x3 paged card grid** on the 320x170 display,

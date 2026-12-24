@@ -1,0 +1,22 @@
+{
+  "app": "qDbruce",
+  "version": "0.1.0",
+  "python": "3.11.0",
+  "qt": "6.8.3",
+  "pyserial": "3.5",
+  "pyinstaller": "6.19.0",
+  "testsPassed": 13,
+  "guiSmokePassed": true,
+  "hardwareTested": false,
+  "devicePortOpened": false,
+  "deviceFlashed": false,
+  "connectedSdModified": false,
+  "firmwareSourceChanged": false,
+  "limitations": [
+    "Drawing-command reconstruction, approximate fonts, image-path assets skipped",
+    "SD file transfer requires authenticated WebUI over Wi-Fi",
+    "No USB-only binary file manager, recursive folder copy, deletion or renaming",
+    "Shared upstream WebUI upload-folder state; close other sessions during uploads",
+    "Firmware installation delegates to existing verified-slot web flasher"
+  ]
+}

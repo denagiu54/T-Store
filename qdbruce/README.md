@@ -1,0 +1,121 @@
+# qDbruce
+
+A Windows desktop companion for Dbruce on the LilyGO T-Embed CC1101 Plus.
+It follows qT-Embed's tabbed layout, grid background, device preview, log panel
+and theme controls, with Dbruce colours and its own connection backend.
+
+This is an early independent implementation, **not an exact clone or a drop-in
+replacement for qT-Embed**. qT-Embed's Flipper RPC protocol is not implemented by
+Dbruce. The current app uses the APIs present in the published Dbruce source;
+physical device compatibility still needs testing.
+
+![qDbruce window, disconnected](assets/preview.png)
+
+## Run on Windows
+
+Extract the complete portable ZIP and open **qDbruce.exe**. Keep the `_internal`
+folder beside the EXE. The app is unsigned; there is no installer or background
+service. Do not copy just the EXE out of its folder.
+
+Packaged builds are available as artifacts from the
+[qDbruce Windows build workflow](https://github.com/denagiu54/T-Store/actions/workflows/qdbruce-windows.yml).
+GitHub may require sign-in to download workflow artifacts.
+
+## USB display and controls
+
+1. Boot Dbruce normally. Close any other program using its serial port.
+2. Select the T-Embed's port under **Device**, then **Connect USB**.
+3. Open **Controls → Start display**. Navigate once to repaint the menu.
+4. Use Previous, Next, Select and Back; screenshots save locally as PNG.
+
+No port is opened automatically. DTR/RTS are set false before opening the
+115200-baud connection. Display streaming is explicitly started and stopped.
+On disconnect the app attempts to stop its stream and closes the serial port.
+
+The display is reconstructed from Bruce's existing TFT drawing-command stream.
+Basic geometry, text, dimensions and RGB565 colours are supported. Fonts are
+approximated; image-path packets do not contain pixels and are not rendered.
+Missing assets, dropped packets or custom drawing routines can cause differences.
+This is **not a pixel-perfect screen mirror**. No preview is presented as live
+until a drawing packet arrives.
+
+## SD file manager
+
+1. Start **WebUI** on Dbruce and note the device IP address.
+2. In qDbruce's **Files** tab, enter `http://device-ip` and your WebUI credentials.
+3. Browse folders, download files, upload a file or create a folder.
+
+Authentication uses the existing `BRUCESESSION` cookie; credentials and cookies
+are kept in memory, never saved to a configuration file. The firmware's HTTP
+WebUI sends credentials and files without transport encryption on that local
+connection. HTTPS certificate verification stays enabled for HTTPS endpoints.
+
+Transfers run in a worker thread with progress and cancellation. Downloads use
+a local temporary file, check Content-Length when supplied, then publish to a
+new local filename without replacing existing files. The reported download
+SHA-256 is calculated locally; the firmware does not supply an expected SHA-256.
+
+Uploads check reported free SD space conservatively and receive a unique
+`qd-<random>-` prefix, preserving original destination files. They are read back
+and compared by SHA-256 before success is reported. Cancellation or an error can
+leave a uniquely named partial file on the device; it is not silently deleted.
+
+**Close other WebUI sessions during uploads.** Bruce's existing WebUI stores
+the upload filesystem and folder globally. qDbruce selects SD and the folder
+immediately before uploading and verifies the intended path afterwards, but
+cannot make those server-side operations atomic against another client. No
+firmware source or API was changed to add this companion.
+
+USB-only binary file transfer, folder-recursive transfer, deletion and renaming
+are not implemented in this first desktop release. Use the existing WebUI for
+those operations. Files copied by qDbruce are never executed or flashed.
+
+## Firmware
+
+**Verify local BIN** checks the ESP32-S3 header, full SHA-256 and exact byte count
+against the published release manifest over HTTPS. This does not establish that
+the image fits the device. Installation opens the existing
+[web flasher](https://denagiu54.github.io/T-Store/#flash), with its real partition
+inspection, backup, size and security gates. qDbruce has no automatic updater,
+full-flash operation, partition writer or boot-selection command.
+
+## Build and tests
+
+Python 3.11 x64 was used for the Windows build. Qt/PySide6 6.8.3, pyserial 3.5,
+and PyInstaller 6.19.0 are pinned. From this directory:
+
+```powershell
+.\build-windows.ps1
+```
+
+The script creates a project-local `.venv`; output is `dist/qDbruce/qDbruce.exe`.
+To run from source after installing `requirements.txt`: `python main.py`.
+
+```powershell
+python -m unittest -v test_qdbruce.py
+python main.py --smoke-test
+```
+
+The tests exercise the actual parser and HTTP client against a loopback mock:
+fragmentation, malformed dimensions/lengths, path validation, authentication,
+binary transfer, corruption, insufficient space, cancellation and no-clobber
+downloads. The GUI smoke test opens a disconnected window and exits. It lists
+available ports but never opens one. These checks do not replace USB, Wi-Fi,
+encoder, real SD storage or long-transfer tests on the board.
+
+## Credits and licence
+
+By [denagiu54](https://github.com/denagiu54). Layout reference:
+[Sor3nt/qT-Embed](https://github.com/Sor3nt/qT-Embed), a qFlipper-derived project
+under GPL-3.0. This implementation uses its own Python backend and original
+T-Embed vector illustration; it does not claim affiliation with qT-Embed,
+Flipper Devices, Bruce Devices or LILYGO.
+
+qDbruce source is GPL-3.0-or-later; see [LICENSE](LICENSE).
+Qt/PySide, Python and other bundled runtime components retain their own licences;
+see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Shared Qt DLLs remain separate
+in the portable package. The corresponding app source is in this directory.
+
+[Report a bug or suggest a change](https://github.com/denagiu54/T-Store/issues).
+Include app version, firmware build, board, connection type and exact error.
+Remove credentials and private information from logs before posting them.
